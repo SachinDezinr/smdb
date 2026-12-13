@@ -38,8 +38,8 @@ import {
   clearCachedStats,
   clearCachedSocialCircle,
 } from "@/lib/pageDataStore";
-
-/* ------------------------------ data ------------------------------ */
+import { clearCollectionCache } from "@/lib/collectionStore";
+import { resetCatalogWatched } from "@/lib/catalogStore";
 
 type IconType = React.ComponentType<{
   size?: number;
@@ -89,15 +89,11 @@ const navSections: NavSection[] = [
 const sidebarItems = navSections.flatMap((s) => s.items);
 
 interface BottomItem extends NavItem {
-  /** Extra classes for the link, e.g. to hide it at a breakpoint. */
   className?: string;
-  /** Where the "new requests" dot shows: on every size, or only where Social is hidden. */
   badge?: "always" | "mobileOnly";
-  /** Fill the icon when active (like Instagram/YouTube). Others just get a bolder stroke. */
   solid?: boolean;
 }
 
-// One list for both bars. Mobile (<md) hides Social; tablet (mdâ€“lg) shows it.
 const bottomNavItems: BottomItem[] = [
   { icon: Home, label: "Home", path: "/" },
   { icon: Calendar, label: "LineUp", path: "/upcoming" },
@@ -114,7 +110,6 @@ const bottomNavItems: BottomItem[] = [
   { icon: User, label: "Profile", path: "/profile", badge: "mobileOnly", solid: true },
 ];
 
-/** "/" only matches itself; other routes also match their children (/collection/123). */
 const isPathActive = (pathname: string, path: string) =>
   path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
 
@@ -128,29 +123,16 @@ const PILL_TRANSITION =
   "transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out";
 const COLOR = "transition-colors duration-200 ease-out";
 
-/* ------------------------------ per-tab scroll memory ------------------------------ */
-
-// Remembers how far each route was scrolled, so coming back to a tab puts you
-// right where you left it (like Instagram / YouTube).
 const scrollPositions: Record<string, number> = {};
-
-/* ------------------------------ pending-request updates ------------------------------ */
 
 export const PENDING_REQUESTS_EVENT = "smdb:pending-requests-changed";
 
-/**
- * Call this after a friend request is accepted or declined. The notification dot updates
- * right away. Pass the new count if you know it; otherwise it drops by one and is then
- * re-synced from the server.
- */
 export const notifyPendingRequestsChanged = (count?: number) => {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent<number | undefined>(PENDING_REQUESTS_EVENT, { detail: count })
   );
 };
-
-/* ------------------------------ sliding active pill ------------------------------ */
 
 interface Rect {
   x: number;
@@ -159,11 +141,6 @@ interface Rect {
   h: number;
 }
 
-/**
- * Moves the pill straight in the DOM. No React state, so a route change or a resize
- * never re-renders anything just to reposition a div, and the transform transition
- * stays on the compositor.
- */
 function useActivePill(activeKey: string | undefined) {
   const containerRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -181,7 +158,6 @@ function useActivePill(activeKey: string | undefined) {
       if (!pill) return;
 
       const item = activeKey ? itemRefs.current.get(activeKey) : undefined;
-      // width 0 means this bar is hidden at the current breakpoint
       if (!item || item.offsetWidth === 0) {
         pill.style.opacity = "0";
         return;
@@ -202,21 +178,17 @@ function useActivePill(activeKey: string | undefined) {
         pill.style.height = `${r.h}px`;
       };
 
-      // The first placement just appears in position; after that, route changes slide.
       set(next, placed.current && animate);
       placed.current = true;
-
       pill.style.opacity = "1";
     },
     [activeKey]
   );
 
-  // Route change: slide.
   useLayoutEffect(() => {
     place(true);
   }, [place]);
 
-  // Container resized (or the bar became visible at a breakpoint): snap, don't slide.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -224,7 +196,6 @@ function useActivePill(activeKey: string | undefined) {
     let w = container.offsetWidth;
     let h = container.offsetHeight;
     const ro = new ResizeObserver(() => {
-      // ResizeObserver always fires once on observe(); ignore it unless the size really changed
       if (container.offsetWidth === w && container.offsetHeight === h) return;
       w = container.offsetWidth;
       h = container.offsetHeight;
@@ -236,8 +207,6 @@ function useActivePill(activeKey: string | undefined) {
 
   return { containerRef, pillRef, register };
 }
-
-/* ------------------------------ sidebar (desktop) ------------------------------ */
 
 const SidebarLink = memo(function SidebarLink({
   item,
@@ -255,7 +224,6 @@ const SidebarLink = memo(function SidebarLink({
   const Icon = item.icon;
   const { path } = item;
 
-  // Stable callback ref: an inline arrow would be detached and re-attached on every render.
   const setRef = useCallback((el: HTMLAnchorElement | null) => register(path, el), [register, path]);
 
   return (
@@ -341,8 +309,6 @@ const SidebarNav = memo(function SidebarNav({
   );
 });
 
-/* ------------------------------ bottom bar (mobile + tablet) ------------------------------ */
-
 const BottomNavLink = memo(function BottomNavLink({
   item,
   isActive,
@@ -370,7 +336,6 @@ const BottomNavLink = memo(function BottomNavLink({
       )}
     >
       <div className="relative">
-        {/* Active tab = filled / bolder icon, no pill (Instagram / YouTube style) */}
         <Icon
           size={20}
           strokeWidth={isActive ? 2.44 : 1.77}
@@ -399,7 +364,6 @@ const BottomNavLink = memo(function BottomNavLink({
   );
 });
 
-// One bar for mobile and tablet instead of two hidden/shown copies of the same DOM.
 const BottomNav = memo(function BottomNav({
   activePath,
   pendingCount,
@@ -431,9 +395,6 @@ const BottomNav = memo(function BottomNav({
   );
 });
 
-/* ------------------------------ component ------------------------------ */
-
-// The actual nav. AppLayout renders this once and keeps it mounted across route changes.
 export const NavigationBar = () => {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -444,26 +405,21 @@ export const NavigationBar = () => {
     (e, path) => {
       const plainClick =
         !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-      if (!plainClick) return; // let the browser open new tabs/windows as usual
+      if (!plainClick) return;
 
       e.preventDefault();
 
-      // Tapping the tab you're already on scrolls it back to the top (Instagram / YouTube).
-      // It also avoids a duplicate history entry: this handler skips Link's own click
-      // handling, so without this every tap would push the same URL again.
       if (path === pathname + search) {
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
-      // Remember where this page was, then switch immediately: no waiting on the next page.
       scrollPositions[pathname] = window.scrollY;
       navigate(path);
     },
     [navigate, pathname, search]
   );
 
-  // Put the page you land on back where you left it (top for a page not seen yet).
   const previousPath = useRef(pathname);
   useLayoutEffect(() => {
     if (previousPath.current === pathname) return;
@@ -474,12 +430,10 @@ export const NavigationBar = () => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     const cachedAuth = getCachedAuthState();
     if (cachedAuth !== null) return cachedAuth;
-    return !!getCachedProfile()?.user;
+    return false;
   });
 
-  const [pendingCount, setPendingCount] = useState<number>(
-    () => getCachedProfile()?.pendingCount || 0
-  );
+  const [pendingCount, setPendingCount] = useState<number>(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -494,6 +448,13 @@ export const NavigationBar = () => {
       setCachedAuthState(!!user);
 
       if (!user) {
+        if (lastUserId) {
+          clearCachedProfile(lastUserId);
+          clearCachedStats(lastUserId);
+          clearCachedSocialCircle(lastUserId);
+          clearCollectionCache(lastUserId);
+        }
+        resetCatalogWatched();
         lastUserId = null;
         setPendingCount(0);
         return;
@@ -502,11 +463,8 @@ export const NavigationBar = () => {
       const sameUser = user.id === lastUserId;
       lastUserId = user.id;
 
-      // A silent token refresh doesn't change the profile. Supabase also re-emits
-      // SIGNED_IN when the tab regains focus; for the same user that's a no-op too.
       if (event === "TOKEN_REFRESHED" || (event === "SIGNED_IN" && sameUser)) return;
 
-      // Defer: awaiting Supabase calls inside this callback can deadlock the auth client.
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
@@ -525,8 +483,6 @@ export const NavigationBar = () => {
     };
   }, []);
 
-  // A friend request was accepted/declined somewhere in the app: update the dot now,
-  // then re-sync from the server so the cached profile stays correct too.
   useEffect(() => {
     let isMounted = true;
 
@@ -557,6 +513,8 @@ export const NavigationBar = () => {
     clearCachedProfile();
     clearCachedStats();
     clearCachedSocialCircle();
+    clearCollectionCache();
+    resetCatalogWatched();
     setCachedAuthState(false);
     setIsAuthenticated(false);
 
@@ -571,7 +529,6 @@ export const NavigationBar = () => {
 
   return (
     <>
-      {/* Desktop sidebar */}
       <aside className="sticky top-0 z-40 hidden h-screen w-72 select-none flex-col justify-between border-r border-white/10 bg-dark px-5 py-6 lg:flex">
         <div
           aria-hidden="true"
@@ -650,7 +607,6 @@ export const NavigationBar = () => {
         </div>
       </aside>
 
-      {/* Mobile + tablet bottom bar */}
       <BottomNav
         activePath={activePath}
         pendingCount={pendingCount}
@@ -660,20 +616,12 @@ export const NavigationBar = () => {
   );
 };
 
-/* ------------------------------ mounting ------------------------------ */
-
-// Set by AppLayout around the page content. A page that still renders its own
-// <Navigation /> then renders nothing, so the nav can never show up twice.
 const NavigationHostedContext = createContext(false);
 
 export const NavigationHost = ({ children }: { children: React.ReactNode }) => (
   <NavigationHostedContext.Provider value={true}>{children}</NavigationHostedContext.Provider>
 );
 
-/**
- * What pages import. Under AppLayout it renders nothing (the layout already has the nav);
- * on a route outside the layout it renders the nav itself, exactly as before.
- */
 export const Navigation = () => {
   const hosted = useContext(NavigationHostedContext);
   return hosted ? null : <NavigationBar />;

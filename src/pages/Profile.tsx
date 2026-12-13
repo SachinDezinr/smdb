@@ -7,6 +7,8 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getCachedProfile, fetchProfileData, clearCachedProfile, setCachedAuthState } from '@/lib/profileStore';
 import { clearCachedStats, clearCachedSocialCircle } from '@/lib/pageDataStore';
+import { clearCollectionCache } from '@/lib/collectionStore';
+import { resetCatalogWatched } from '@/lib/catalogStore';
 import { getUserBadge } from '@/lib/badges';
 import { ProfileHero } from '@/components/profile/ProfileHero';
 import { PersonalInfoSection } from '@/components/profile/PersonalInfoSection';
@@ -16,17 +18,13 @@ import { DangerZoneSection } from '@/components/profile/DangerZoneSection';
 import { BadgeTiersModal } from '@/components/profile/BadgeTiersModal';
 
 const Profile = () => {
-  // Lazy initializers: getCachedProfile() now runs once at mount instead of
-  // on every re-render (this component re-renders on every field edit,
-  // badge modal toggle, etc - the original read the cache each time for
-  // values only the first render actually used).
-  const [user, setUser] = useState<any>(() => getCachedProfile()?.user || null);
-  const [username, setUsername] = useState(() => getCachedProfile()?.username || '');
-  const [joinedDate, setJoinedDate] = useState<string>(() => getCachedProfile()?.joinedDate || '');
-  const [pendingCount, setPendingCount] = useState(() => getCachedProfile()?.pendingCount || 0);
-  const [friendsCount, setFriendsCount] = useState(() => getCachedProfile()?.friendsCount || 0);
-  const [watchedCount, setWatchedCount] = useState(() => getCachedProfile()?.watchedCount || 0);
-  const [pageLoading, setPageLoading] = useState(() => !getCachedProfile());
+  const [user, setUser] = useState<any>(null);
+  const [username, setUsername] = useState('');
+  const [joinedDate, setJoinedDate] = useState<string>('');
+  const [pendingCount, setPendingCount] = useState(0);
+  const [friendsCount, setFriendsCount] = useState(0);
+  const [watchedCount, setWatchedCount] = useState(0);
+  const [pageLoading, setPageLoading] = useState(true);
   const [showTiersModal, setShowTiersModal] = useState(false);
   const navigate = useNavigate();
 
@@ -46,11 +44,6 @@ const Profile = () => {
         setWatchedCount(data.watchedCount);
         setPageLoading(false);
       } else {
-        // No session (or the fetch failed) - this page requires auth, so
-        // don't leave the user on a blank page. Note: if fetchProfileData
-        // returns the same falsy value for "no session" and "network error",
-        // this will also redirect a logged-in user on a transient failure -
-        // worth confirming that distinction on your end.
         navigate(`/login?return_to=${encodeURIComponent('/profile')}`);
       }
     };
@@ -63,9 +56,18 @@ const Profile = () => {
   }, [navigate]);
 
   const handleLogout = async () => {
-    clearCachedProfile();
-    clearCachedStats();
-    clearCachedSocialCircle();
+    if (user?.id) {
+      clearCachedProfile(user.id);
+      clearCachedStats(user.id);
+      clearCachedSocialCircle(user.id);
+      clearCollectionCache(user.id);
+    } else {
+      clearCachedProfile();
+      clearCachedStats();
+      clearCachedSocialCircle();
+      clearCollectionCache();
+    }
+    resetCatalogWatched();
     setCachedAuthState(false);
 
     try {
@@ -90,7 +92,6 @@ const Profile = () => {
           </div>
         ) : user ? (
           <>
-            {/* Page Header */}
             <header className="mb-8">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-primary mb-1">
                 <Sparkles size={14} /> Account & Preferences
@@ -103,7 +104,6 @@ const Profile = () => {
               </p>
             </header>
 
-            {/* Hero Section */}
             <ProfileHero
               user={user}
               username={username}
@@ -114,7 +114,6 @@ const Profile = () => {
               onOpenBadgeModal={() => setShowTiersModal(true)}
             />
 
-            {/* Setting Cards Sections */}
             <div className="space-y-6">
               <PersonalInfoSection
                 user={user}
@@ -132,7 +131,6 @@ const Profile = () => {
         ) : null}
       </main>
 
-      {/* Badge Tiers Modal */}
       {currentBadge && (
         <BadgeTiersModal
           isOpen={showTiersModal}
