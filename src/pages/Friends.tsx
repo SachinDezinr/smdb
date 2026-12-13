@@ -6,14 +6,12 @@ import { supabase } from '@/lib/supabase';
 import { Search, UserPlus, UserMinus, Check, Users, Loader2, Clock, RefreshCw, BarChart3, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { Link, useNavigate } from 'react-router-dom';
-import { getCachedSocialCircle, setCachedSocialCircle, SocialCircleData } from '@/lib/pageDataStore';
+import { getCachedSocialCircle, setCachedSocialCircle } from '@/lib/pageDataStore';
 
 const Friends = () => {
   const navigate = useNavigate();
 
   // Lazy initializers so getCachedSocialCircle() only runs once at mount
-  // instead of on every re-render (it was a plain call at the top of the
-  // component body, so it ran again every time e.g. searchQuery changed).
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [friends, setFriends] = useState<any[]>(() => getCachedSocialCircle()?.friends || []);
@@ -68,7 +66,7 @@ const Friends = () => {
       const newSent = sentData || [];
       setSentRequests(newSent);
 
-      setCachedSocialCircle({
+      setCachedSocialCircle(userId, {
         friends: newFriends,
         incomingRequests: newIncoming,
         sentRequests: newSent,
@@ -86,17 +84,12 @@ const Friends = () => {
       const { data: { user } } = await supabase.auth.getUser();
 
       if (!user) {
-        // This page needs auth - every action below assumes currentUser is
-        // set, and without this redirect a logged-out visitor reaches a
-        // fully rendered page where e.g. the Refresh button crashes on
-        // currentUser.id being null.
         navigate('/login');
         return;
       }
 
       setCurrentUser(user);
-      // If we have cached data, fetch in background without full-screen loading spinner
-      const hasCached = getCachedSocialCircle() !== null;
+      const hasCached = getCachedSocialCircle(user.id) !== null;
       await fetchData(user.id, hasCached);
     };
     init();
@@ -156,13 +149,8 @@ const Friends = () => {
         });
 
         if (mirrorError) {
-          // The requester's row is now accepted, but your own mirror row
-          // failed - likely a leftover pending row from a mutual request,
-          // or an RLS policy blocking it. Either way the friendship is now
-          // asymmetric, so don't claim success.
           console.error("Failed to create mirrored friendship row:", mirrorError);
           showError("Accepted, but something went wrong - try refreshing");
-          // The request itself is no longer pending, so the dot should still go.
           notifyPendingRequestsChanged();
           fetchData(currentUser.id, true);
           return;
@@ -178,7 +166,6 @@ const Friends = () => {
       showSuccess("Request declined");
     }
 
-    // Accepted or declined: one less pending request, so update the notification dot now.
     notifyPendingRequestsChanged();
     fetchData(currentUser.id, true);
   };
@@ -194,9 +181,6 @@ const Friends = () => {
       .eq('friend_id', currentUser.id);
 
     if (firstError || secondError) {
-      // If the second delete failed (e.g. RLS only allows deleting rows
-      // you own, and this row's user_id is the other person), the other
-      // user still sees you as a friend even though you just removed them.
       console.error("Failed to fully remove friend:", firstError || secondError);
       showError("Couldn't fully remove this friend - try refreshing");
       fetchData(currentUser.id, true);

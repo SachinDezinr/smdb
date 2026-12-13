@@ -149,7 +149,7 @@ export const ContentCard = memo(function ContentCard({
 
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
-  const handlePosterClick = async (e: RMouse<HTMLDivElement>) => {
+  const handlePosterClick = async (e: React.MouseEvent<HTMLDivElement>) => {
     // For upcoming/future items, toggle credits info
     if (opensCredits) {
       if (showCredits) {
@@ -194,7 +194,7 @@ export const ContentCard = memo(function ContentCard({
     }
   };
 
-  const handleActionClick = (e: RMouse<Element>) => {
+  const handleActionClick = (e: React.MouseEvent<Element>) => {
     e.stopPropagation();
     if (onToggleWatched) {
       onToggleWatched(item.id);

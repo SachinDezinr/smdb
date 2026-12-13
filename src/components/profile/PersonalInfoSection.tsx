@@ -44,7 +44,7 @@ export const PersonalInfoSection = ({
 
       if (profileError) throw profileError;
 
-      setCachedProfile({ username });
+      setCachedProfile(user.id, { username });
       onUsernameUpdated(username);
       showSuccess("Profile updated successfully!");
       setIsEditing(false);
