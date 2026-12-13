@@ -33,8 +33,8 @@ const FORMAT_OPTIONS: { id: RecommendationCategory; label: string;}[] = [
 
 const REGION_OPTIONS: { id: RecommendationRegion; label: string }[] = [
   { id: 'all', label: 'All regions' },
-  { id: 'hollywood', label: 'Hollywood' },
   { id: 'bollywood', label: 'Bollywood' },
+  { id: 'hollywood', label: 'Hollywood' },
   { id: 'tollywood', label: 'Tollywood' },
   { id: 'pollywood', label: 'Pollywood' },
 ];

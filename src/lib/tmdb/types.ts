@@ -1,8 +1,8 @@
 export type MediaType = "movie" | "tv" | "anime" | "k-drama";
 export type Region = 
   | "all" 
-  | "hollywood" 
   | "bollywood" 
+  | "hollywood" 
   | "punjabi" 
   | "south-indian" 
   | "animated" 

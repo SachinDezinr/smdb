@@ -20,8 +20,8 @@ export const CATEGORIES: { label: string; value: MediaType }[] = [
 
 export const REGIONS: { label: string; value: Region }[] = [
   { label: 'All Regions', value: 'all' },
-  { label: 'Hollywood', value: 'hollywood' },
   { label: 'Bollywood', value: 'bollywood' },
+  { label: 'Hollywood', value: 'hollywood' },
   { label: 'Pollywood', value: 'punjabi' },
   { label: 'Tollywood', value: 'south-indian' },
   { label: 'Animated', value: 'animated' },
