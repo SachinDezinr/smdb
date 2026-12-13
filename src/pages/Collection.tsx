@@ -154,7 +154,7 @@ const Collection = () => {
     { id: 'movie', label: 'Movies', value: stats.movies, icon: Film, color: 'text-primary' },
     { id: 'tv', label: 'Series', value: stats.tv, icon: Tv, color: 'text-blue-400' },
     { id: 'anime', label: 'Anime', value: stats.anime, icon: Sparkles, color: 'text-purple-400' },
-    { id: 'k-drama', label: 'K-Drama', value: stats.kdrama, icon: Heart, color: 'text-pink-400' },
+    { id: 'k-drama', label: 'A-Drama', value: stats.kdrama, icon: Heart, color: 'text-pink-400' },
     { id: currentYear.toString(), label: currentYear.toString(), value: stats.currentYear, icon: Calendar, color: 'text-emerald-400' },
   ];
 
@@ -196,7 +196,6 @@ const Collection = () => {
             </div>
           </div>
 
-          {/* Interactive Stats Grid */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
             {statCards.map((stat, i) => (
               <motion.button

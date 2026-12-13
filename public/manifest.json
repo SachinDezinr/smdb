@@ -1,7 +1,7 @@
 {
   "name": "SMDB - Your Cinematic Journey",
   "short_name": "SMDB",
-  "description": "Track movies, web series, anime, and K-dramas with ease.",
+  "description": "Track movies, web series, anime, and Asian dramas with ease.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

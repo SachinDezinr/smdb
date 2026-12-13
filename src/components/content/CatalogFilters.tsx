@@ -15,7 +15,7 @@ export const CATEGORIES: { label: string; value: MediaType }[] = [
   { label: 'Movies', value: 'movie' },
   { label: 'Web Series', value: 'tv' },
   { label: 'Anime', value: 'anime' },
-  { label: 'K-Drama', value: 'k-drama' },
+  { label: 'A-Drama', value: 'k-drama' },
 ];
 
 export const REGIONS: { label: string; value: Region }[] = [

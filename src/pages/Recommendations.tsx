@@ -27,7 +27,7 @@ const STEP_YEARS_COUNT = 12;
 const FORMAT_OPTIONS: { id: RecommendationCategory; label: string;}[] = [
   { id: 'movie', label: 'Movies'},
   { id: 'tv', label: 'Series'},
-  { id: 'kdrama', label: 'K-Drama'},
+  { id: 'kdrama', label: 'A-Drama'},
   { id: 'anime', label: 'Anime'},
 ];
 
@@ -39,12 +39,6 @@ const REGION_OPTIONS: { id: RecommendationRegion; label: string }[] = [
   { id: 'pollywood', label: 'Pollywood' },
 ];
 
-/**
- * Dark custom dropdown (same look as the original menu).
- * Outside presses are detected with a document listener and nothing sits on top of the page,
- * so a tap on any other control still reaches it: one tap closes the menu, and tapping a
- * second dropdown's button closes the first and opens the second in the same tap.
- */
 interface DropdownOption {
   value: string;
   label: string;
@@ -232,7 +226,6 @@ const YearEntry = memo(function YearEntry({ year, item, isLoading }: YearEntryPr
 
   return (
     <li id={`year-card-${year}`} className="flex gap-6 scroll-mt-6">
-      {/* Timeline rail: the year is the structure of this page */}
       <div className="relative hidden sm:block w-24 shrink-0 border-r border-white/10 pr-5 text-right">
         <span
           className={cn(
@@ -250,7 +243,6 @@ const YearEntry = memo(function YearEntry({ year, item, isLoading }: YearEntryPr
         />
       </div>
 
-      {/* Entry */}
       <article className="flex-1 min-w-0 pb-6 sm:pb-10">
         <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 sm:p-5 transition-colors hover:border-white/20 hover:bg-white/[0.05]">
           <p
@@ -266,12 +258,10 @@ const YearEntry = memo(function YearEntry({ year, item, isLoading }: YearEntryPr
             <YearSkeleton />
           ) : (
             <div className="flex gap-3 sm:gap-5">
-              {/* Poster */}
               <div className="w-32 sm:w-36 md:w-40 shrink-0">
                 <ContentCard item={item} />
               </div>
 
-              {/* Details */}
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span className="rounded-md bg-white/[0.08] px-2 py-0.5 font-medium text-white/90">
@@ -311,7 +301,6 @@ export default function Recommendations() {
   const [region, setRegion] = useState<RecommendationRegion>('all');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
 
-  /* ---- genres available for the current category / region ---- */
   const availableGenres = useMemo<GenreOption[]>(() => {
     let baseList: GenreOption[];
     if (category === 'movie') baseList = MOVIE_GENRES;
@@ -328,8 +317,6 @@ export default function Recommendations() {
     return baseList;
   }, [category, region]);
 
-  // Derived instead of synced via an effect: avoids a second fetch round
-  // when a genre stops being valid after switching format or region.
   const genre = useMemo(
     () =>
       selectedGenre === 'all' || availableGenres.some((g) => String(g.id) === selectedGenre)
@@ -344,12 +331,10 @@ export default function Recommendations() {
   );
 
   const showRegionFilter = category === 'movie' || category === 'tv';
-  // Region is irrelevant for K-Drama / Anime, so keep it out of the query key.
   const effectiveRegion: RecommendationRegion = showRegionFilter ? region : 'all';
 
   const filterKey = `${category}|${genre}|${effectiveRegion}`;
 
-  /* ---- results cache, keyed by filters so stale responses can't leak in ---- */
   const [cache, setCache] = useState<{ key: string; data: Record<number, ContentItem | null> }>({
     key: filterKey,
     data: EMPTY_DATA,
@@ -371,7 +356,6 @@ export default function Recommendations() {
     }
     const bucket = requested.current;
 
-    // One AbortController per filter set: changing filters drops the old set's queued requests
     if (!controllerRef.current || controllerRef.current.key !== filterKey) {
       controllerRef.current?.controller.abort();
       controllerRef.current = { key: filterKey, controller: new AbortController() };
@@ -388,7 +372,6 @@ export default function Recommendations() {
           return null;
         })
         .then((item) => {
-          // Ignore responses that belong to filters the user has already left.
           if (requested.current !== bucket) return;
           setCache((prev) => ({
             key: filterKey,
@@ -398,7 +381,6 @@ export default function Recommendations() {
     });
   }, [scannedYears, filterKey, category, genre, effectiveRegion]);
 
-  /* ---- derived list ---- */
   const entries = useMemo(
     () =>
       scannedYears
@@ -407,7 +389,6 @@ export default function Recommendations() {
           item: yearData[year],
           isLoading: yearData[year] === undefined,
         }))
-        // hide years with no result once loaded
         .filter((e) => e.isLoading || e.item !== null),
     [scannedYears, yearData]
   );
@@ -423,7 +404,6 @@ export default function Recommendations() {
     });
   }, [filterKey, scanLimit]);
 
-  // Auto-load older years when the bottom comes into view
   const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinelRef.current;
@@ -438,7 +418,6 @@ export default function Recommendations() {
     return () => io.disconnect();
   }, [canLoadMore, isAnyLoading, loadMore]);
 
-  /* ---- handlers ---- */
   const hasActiveFilters = genre !== 'all' || effectiveRegion !== 'all' || category !== 'movie';
 
   const handleResetFilters = () => {
@@ -447,14 +426,12 @@ export default function Recommendations() {
     setSelectedGenre('all');
   };
 
-  /* ---- render ---- */
   return (
     <div className="flex min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
       <Navigation />
       <ScrollToTop />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-3.5 sm:px-6 md:px-8 lg:px-10 pb-28 lg:pb-16">
-        {/* Header */}
         <header className="pt-6 sm:pt-10 pb-5">
           <div className="mb-2 inline-flex items-center gap-2 text-primary">
             <Award className="h-4 w-4" aria-hidden="true" />
@@ -468,10 +445,8 @@ export default function Recommendations() {
           </p>
         </header>
 
-        {/* Sticky filter bar */}
         <div className="sticky top-0 z-30 -mx-3.5 sm:-mx-6 md:-mx-8 lg:-mx-10 border-y border-white/10 bg-background/80 px-3.5 sm:px-6 md:px-8 lg:px-10 py-3 backdrop-blur-xl">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {/* Format */}
             <FilterDropdown
               label="Format"
               value={category}
@@ -480,7 +455,6 @@ export default function Recommendations() {
               icon={<Clapperboard className="h-3.5 w-3.5" />}
             />
 
-            {/* Region (movies and series); fixed for K-Drama and Anime */}
             {showRegionFilter ? (
               <FilterDropdown
                 label="Region"
@@ -495,11 +469,10 @@ export default function Recommendations() {
                 className="flex h-9 items-center rounded-xl border border-white/5 bg-white/[0.02] px-3 text-xs font-medium text-muted-foreground"
               >
                 <Globe className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-                {category === 'kdrama' ? 'South Korea' : 'Japan'}
+                {category === 'kdrama' ? 'East Asia' : 'Japan'}
               </div>
             )}
 
-            {/* Genre + reset */}
             <div className="col-span-2 flex gap-2 sm:col-span-1">
               <FilterDropdown
                 label="Genre"
@@ -524,14 +497,12 @@ export default function Recommendations() {
           </div>
         </div>
 
-        {/* Timeline */}
         <ol className="mt-6 sm:mt-8" aria-busy={isAnyLoading}>
           {entries.map(({ year, item, isLoading }) => (
             <YearEntry key={year} year={year} item={item} isLoading={isLoading} />
           ))}
         </ol>
 
-        {/* Empty state */}
         {!isAnyLoading && !canLoadMore && entries.length === 0 && (
           <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/[0.02] px-6 py-14 text-center">
             <SlidersHorizontal className="mx-auto mb-3 h-8 w-8 text-muted-foreground/60" />
@@ -549,7 +520,6 @@ export default function Recommendations() {
           </div>
         )}
 
-        {/* Load more */}
         {canLoadMore && (
           <div ref={sentinelRef} className="pt-2 text-center">
             <Button

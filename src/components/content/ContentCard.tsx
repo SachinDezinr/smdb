@@ -22,7 +22,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   movie: 'Movie',
   tv: 'Series',
   anime: 'Anime',
-  'k-drama': 'K-Drama',
+  'k-drama': 'A-Drama',
 };
 
 // Release dates are plain calendar dates ("2026-10-03"), which JS parses as
@@ -90,9 +90,7 @@ export const ContentCard = memo(function ContentCard({
   );
 
   // Lazy-load the season count for series - but only when we don't already
-  // have it. This used to fetch on every series card's mount even when
-  // item.season_count (or the cache) already had the answer, i.e. one extra
-  // request per series card on every page.
+  // have it.
   useEffect(() => {
     if (!isSeries) return;
 
@@ -129,10 +127,6 @@ export const ContentCard = memo(function ContentCard({
   // Upcoming/future cards show credits on click instead of toggling "watched".
   const opensCredits = showReleaseDate || isFuture;
 
-  // Start loading credits before the click lands, so the overlay usually
-  // opens with its data already there. Hover waits a beat so sweeping the
-  // mouse across the grid doesn't fire a request per card; pointer-down
-  // covers touch screens, which have no hover.
   const hoverTimer = useRef<number | undefined>(undefined);
 
   const prefetchCredits = () => {
@@ -157,10 +151,6 @@ export const ContentCard = memo(function ContentCard({
         return;
       }
 
-      // Open right away - the overlay shows its spinner while the credits
-      // load. This used to open only AFTER the request finished, so the click
-      // looked dead for the whole TMDB round trip (and the spinner never
-      // showed, because the overlay it lives in wasn't open yet).
       setShowCredits(true);
 
       if (!credits) {
@@ -178,18 +168,14 @@ export const ContentCard = memo(function ContentCard({
 
     if (!onToggleWatched) return;
 
-    // Calculate vertical click position within poster (0 = top, 1 = bottom)
     const rect = e.currentTarget.getBoundingClientRect();
     const clickY = (e.clientY - rect.top) / rect.height;
 
-    // Center zone is roughly between 28% and 72% height
     const isCenterClick = clickY >= 0.28 && clickY <= 0.72;
 
     if (isCenterClick) {
-      // Direct center click triggers the toggle action immediately
       onToggleWatched(item.id);
     } else {
-      // Top or bottom click toggles visibility of the action button overlay
       setShowOverlay(prev => !prev);
     }
   };
@@ -266,7 +252,7 @@ export const ContentCard = memo(function ContentCard({
           </motion.div>
         )}
 
-        {/* Action Button Overlay: Appears on top/bottom click or on desktop hover */}
+        {/* Action Button Overlay */}
         {!showReleaseDate && !isFuture && onToggleWatched && (
           <div 
             className={cn(

@@ -19,7 +19,7 @@ const CATEGORIES: { label: string; value: MediaType }[] = [
   { label: 'Movies', value: 'movie' },
   { label: 'Web Series', value: 'tv' },
   { label: 'Anime', value: 'anime' },
-  { label: 'K-Drama', value: 'k-drama' },
+  { label: 'A-Drama', value: 'k-drama' },
 ];
 
 const REGIONS: { label: string; value: Region }[] = [
@@ -43,17 +43,7 @@ const Upcoming = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<ContentItem[]>([]);
 
-  // "Upcoming lineup" year, computed instead of hardcoded - previously this
-  // was the literal number 2027 in five separate places (two toggle
-  // handlers, a showCategory check, and two button labels), which would go
-  // stale and need a manual edit every single year.
   const nextYear = new Date().getFullYear() + 1;
-
-  // Bumped on every load() call so an older, slower request can tell it's
-  // been superseded and drop its own result instead of committing it -
-  // without this, rapidly switching category/region/year (or clicking
-  // "Load More" mid-fetch) could let a stale response land after a newer
-  // one and silently overwrite it.
   const requestGeneration = useRef(0);
 
   const load = useCallback(async (pageNum: number = 1) => {
@@ -98,9 +88,6 @@ const Upcoming = () => {
     }
   }, [activeCategory, activeRegion, activeYear]);
 
-  // Was hardcoded to 'movie' / 'all' regardless of what category you were
-  // browsing, so searching while on e.g. the Anime tab silently returned
-  // movie results instead. Now searches within the active category/region.
   const performSearch = useCallback(async (query: string) => {
     if (!query.trim()) {
       setIsSearching(false);

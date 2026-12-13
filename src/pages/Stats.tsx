@@ -25,15 +25,27 @@ const Stats = () => {
       kdrama: 0,
     };
 
+    const yearCounts = {
+      movie: 0,
+      tv: 0,
+      anime: 0,
+      kdrama: 0,
+    };
+
     let totalRatingSum = 0;
     let ratedCount = 0;
     let currentYearCount = 0;
 
     watched.forEach((item) => {
-      if (item.media_type === 'movie') counts.movie += 1;
-      else if (item.media_type === 'tv') counts.tv += 1;
-      else if (item.media_type === 'anime') counts.anime += 1;
-      else if (item.media_type === 'k-drama') counts.kdrama += 1;
+      const isMovie = item.media_type === 'movie';
+      const isTv = item.media_type === 'tv';
+      const isAnime = item.media_type === 'anime';
+      const isKdrama = item.media_type === 'k-drama';
+
+      if (isMovie) counts.movie += 1;
+      else if (isTv) counts.tv += 1;
+      else if (isAnime) counts.anime += 1;
+      else if (isKdrama) counts.kdrama += 1;
 
       if (typeof item.vote_average === 'number' && item.vote_average > 0) {
         totalRatingSum += item.vote_average;
@@ -44,6 +56,10 @@ const Stats = () => {
         const itemYear = new Date(item.release_date).getFullYear();
         if (itemYear === currentYear) {
           currentYearCount += 1;
+          if (isMovie) yearCounts.movie += 1;
+          else if (isTv) yearCounts.tv += 1;
+          else if (isAnime) yearCounts.anime += 1;
+          else if (isKdrama) yearCounts.kdrama += 1;
         }
       }
     });
@@ -52,7 +68,7 @@ const Stats = () => {
       'Movies': counts.movie,
       'Web Series': counts.tv,
       'Anime': counts.anime,
-      'K-Drama': counts.kdrama,
+      'A-Drama': counts.kdrama,
     };
 
     let topCategory = 'None yet';
@@ -75,6 +91,7 @@ const Stats = () => {
       yearTotal: currentYearCount,
       avgRating,
       counts,
+      yearCounts,
     };
   }, [currentYear]);
 
@@ -201,7 +218,7 @@ const Stats = () => {
             <p className="text-3xl font-bold tracking-tight text-white">
               {stats?.totalSeries ?? 0}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">Web series, anime & K-dramas</p>
+            <p className="text-xs text-muted-foreground mt-1">Web series, anime & Asian dramas</p>
           </motion.div>
 
           <motion.div
@@ -306,13 +323,13 @@ const Stats = () => {
               <Heart className="text-pink-400 mx-auto mb-1.5" size={20} />
               <p className="text-2xl font-bold text-white">{stats?.counts?.kdrama ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                K-Drama
+                A-Drama
               </p>
             </div>
           </div>
         </section>
 
-        {/* Wrapped Modal */}
+        {/* Wrapped Modal (Shows Current Year Counts Only) */}
         <AnimatePresence>
           {showWrapped && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/95 backdrop-blur-md">
@@ -348,26 +365,27 @@ const Stats = () => {
                   </p>
                 </div>
 
+                {/* Only Current Year Watched Counts */}
                 <div className="grid grid-cols-2 gap-3 w-full">
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <PlayCircle className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.counts?.movie || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.movie || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Movies</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <Tv className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.counts?.tv || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.tv || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Series</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <Sparkles className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.counts?.anime || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.anime || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Anime</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <Heart className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.counts?.kdrama || 0}</p>
-                    <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">K-Drama</p>
+                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.kdrama || 0}</p>
+                    <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">A-Drama</p>
                   </div>
                 </div>
 

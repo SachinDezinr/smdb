@@ -11,6 +11,12 @@ export interface StatsData {
     anime: number;
     kdrama: number;
   };
+  yearCounts: {
+    movie: number;
+    tv: number;
+    anime: number;
+    kdrama: number;
+  };
 }
 
 export interface SocialCircleData {
