@@ -1,9 +1,9 @@
-// In-memory / session-backed stores to prevent refetch spinners on tab/page transitions
-
 export interface StatsData {
   total: number;
+  totalMovies: number;
+  totalSeries: number;
+  topCategory: string;
   yearTotal: number;
-  topGenre: string;
   avgRating: string;
   counts: {
     movie: number;
@@ -13,40 +13,62 @@ export interface StatsData {
   };
 }
 
-let cachedStats: StatsData | null = null;
-let statsLastFetched = 0;
-const STATS_TTL = 1000 * 60 * 5; // 5 minutes
-
-export const getCachedStats = (): StatsData | null => cachedStats;
-
-export const setCachedStats = (stats: StatsData) => {
-  cachedStats = stats;
-  statsLastFetched = Date.now();
-};
-
-export const clearCachedStats = () => {
-  cachedStats = null;
-  statsLastFetched = 0;
-};
-
 export interface SocialCircleData {
   friends: any[];
   incomingRequests: any[];
   sentRequests: any[];
 }
 
-let cachedSocialCircle: SocialCircleData | null = null;
-let socialCircleLastFetched = 0;
+const statsCacheByUser = new Map<string, { stats: StatsData; timestamp: number }>();
+const socialCacheByUser = new Map<string, { data: SocialCircleData; timestamp: number }>();
+
+const STATS_TTL = 1000 * 60 * 5; // 5 minutes
 const SOCIAL_TTL = 1000 * 60 * 3; // 3 minutes
 
-export const getCachedSocialCircle = (): SocialCircleData | null => cachedSocialCircle;
-
-export const setCachedSocialCircle = (data: SocialCircleData) => {
-  cachedSocialCircle = data;
-  socialCircleLastFetched = Date.now();
+export const getCachedStats = (userId?: string): StatsData | null => {
+  if (!userId) return null;
+  const entry = statsCacheByUser.get(userId);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= STATS_TTL) {
+    statsCacheByUser.delete(userId);
+    return null;
+  }
+  return entry.stats;
 };
 
-export const clearCachedSocialCircle = () => {
-  cachedSocialCircle = null;
-  socialCircleLastFetched = 0;
+export const setCachedStats = (userId: string, stats: StatsData) => {
+  if (!userId) return;
+  statsCacheByUser.set(userId, { stats, timestamp: Date.now() });
+};
+
+export const clearCachedStats = (userId?: string) => {
+  if (userId) {
+    statsCacheByUser.delete(userId);
+  } else {
+    statsCacheByUser.clear();
+  }
+};
+
+export const getCachedSocialCircle = (userId?: string): SocialCircleData | null => {
+  if (!userId) return null;
+  const entry = socialCacheByUser.get(userId);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= SOCIAL_TTL) {
+    socialCacheByUser.delete(userId);
+    return null;
+  }
+  return entry.data;
+};
+
+export const setCachedSocialCircle = (userId: string, data: SocialCircleData) => {
+  if (!userId) return;
+  socialCacheByUser.set(userId, { data, timestamp: Date.now() });
+};
+
+export const clearCachedSocialCircle = (userId?: string) => {
+  if (userId) {
+    socialCacheByUser.delete(userId);
+  } else {
+    socialCacheByUser.clear();
+  }
 };

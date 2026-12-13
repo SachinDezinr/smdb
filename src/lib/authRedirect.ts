@@ -1,7 +1,8 @@
 import { supabase } from './supabase';
-import { addCollectionItem } from './collectionStore';
+import { addCollectionItem, CollectionItem } from './collectionStore';
 import { setCatalogState, getCatalogState } from './catalogStore';
 import { showSuccess } from '@/utils/toast';
+import { MediaType } from './tmdb';
 
 export interface AuthRedirectParams {
   returnTo: string;
@@ -14,21 +15,14 @@ export interface AuthRedirectParams {
   voteAverage?: number | null;
 }
 
-/**
- * Validates return_to before redirecting.
- * Only allows internal paths (starting with "/" and not "//" or "/\").
- * Never allows external URLs or protocol-relative paths to prevent open-redirect vulnerabilities.
- */
 export const sanitizeReturnTo = (url: string | null | undefined): string => {
   if (!url) return '/';
   const trimmed = url.trim();
 
-  // Must start with exactly one forward slash, not protocol-relative (//) or Windows path (/\)
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
     return '/';
   }
 
-  // Reject anything containing scheme delimiters
   if (trimmed.includes('://')) {
     return '/';
   }
@@ -36,9 +30,6 @@ export const sanitizeReturnTo = (url: string | null | undefined): string => {
   return trimmed;
 };
 
-/**
- * Parses URL query parameters for return_to, action, and movie_id.
- */
 export const parseAuthRedirectParams = (search: string | URLSearchParams): AuthRedirectParams => {
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
   const rawReturnTo = params.get('return_to');
@@ -65,11 +56,6 @@ export const parseAuthRedirectParams = (search: string | URLSearchParams): AuthR
   };
 };
 
-/**
- * Shared function executed after successful login:
- * Reads parameters, executes post-login actions (like add_collection),
- * and returns the validated returnTo path.
- */
 export const handlePostLoginRedirect = async (
   search: string | URLSearchParams,
   userId: string
@@ -83,9 +69,8 @@ export const handlePostLoginRedirect = async (
       let finalPoster = posterPath || '';
       let finalRelease = releaseDate || '';
       let finalVote = voteAverage || 0;
-      let finalType = mediaType || 'movie';
+      let finalType: MediaType = (mediaType as MediaType) || 'movie';
 
-      // Fallback: If title was not passed in params, fetch minimal details via proxy
       if (!finalTitle) {
         try {
           const { fetchFromProxy } = await import('./tmdb/client');
@@ -105,7 +90,7 @@ export const handlePostLoginRedirect = async (
       }
 
       if (finalTitle) {
-        const newItem = {
+        const newItem: CollectionItem = {
           user_id: userId,
           content_id: movieId,
           title: finalTitle,

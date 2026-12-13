@@ -12,7 +12,7 @@ export interface CatalogState {
 
 const currentYear = new Date().getFullYear();
 
-let catalogState: CatalogState = {
+const defaultCatalogState: CatalogState = {
   activeCategory: 'movie',
   activeRegion: 'all',
   searchQuery: '',
@@ -22,8 +22,14 @@ let catalogState: CatalogState = {
   watchedIds: [],
 };
 
+let catalogState: CatalogState = { ...defaultCatalogState };
+
 export const getCatalogState = (): CatalogState => catalogState;
 
 export const setCatalogState = (newState: Partial<CatalogState>) => {
   catalogState = { ...catalogState, ...newState };
+};
+
+export const resetCatalogWatched = () => {
+  catalogState.watchedIds = [];
 };

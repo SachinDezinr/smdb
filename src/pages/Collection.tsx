@@ -8,15 +8,14 @@ import { Search, Library, Trash2, Loader2, ChevronUp, Plus, Film, Tv, Sparkles, 
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
-import { fetchUserCollection, getCachedCollection, removeCollectionItem } from '@/lib/collectionStore';
+import { fetchUserCollection, getCachedCollection, removeCollectionItem, CollectionItem } from '@/lib/collectionStore';
 import { setCatalogState, getCatalogState } from '@/lib/catalogStore';
+import { showError, showSuccess } from '@/utils/toast';
 
 const Collection = () => {
-  // Lazy initializer: getCachedCollection() now runs once at mount instead
-  // of on every re-render (search keystrokes, tab clicks, scroll threshold
-  // crossings all used to re-read it for a value only the first render uses).
-  const [watchedItems, setWatchedItems] = useState<any[]>(() => getCachedCollection() || []);
-  const [loading, setLoading] = useState(() => getCachedCollection() === null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [watchedItems, setWatchedItems] = useState<CollectionItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(12);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -25,74 +24,89 @@ const Collection = () => {
 
   const currentYear = new Date().getFullYear();
 
-  // Cached data is only used for the instant optimistic render above - it's
-  // never a reason to skip fetching. Previously this only fetched when
-  // there was NO cached data at all, which meant: once populated, this page
-  // would never refetch again for the rest of the session - including after
-  // switching accounts, where it showed the previous user's collection
-  // until a full page reload happened to wipe the in-memory cache.
-  const loadData = async (force = true) => {
-    if (!getCachedCollection()) setLoading(true);
+  const loadData = useCallback(async (userId: string, force = false) => {
+    const cached = getCachedCollection(userId);
+    if (cached && !force) {
+      setWatchedItems(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     const items = await fetchUserCollection(force);
     setWatchedItems(items);
     setLoading(false);
-  };
+  }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     const init = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        navigate('/login');
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error || !user) {
+        navigate('/login?return_to=/collection');
         return;
       }
-      await loadData(true);
+      if (!isMounted) return;
+
+      setCurrentUserId(user.id);
+      await loadData(user.id, false);
     };
+
     init();
 
     const handleScroll = () => setShowScrollTop(window.scrollY > 400);
     window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [loadData, navigate]);
 
-  // No dependency on component state at all - stays permanently stable
-  // across every render instead of being recreated every time.
-  const removeWatched = useCallback(async (id: number) => {
+  const removeWatched = useCallback(async (contentId: number) => {
+    if (!currentUserId) return;
     if (!confirm("Are you sure you want to remove this from your collection?")) return;
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    try {
+      const { error } = await supabase
+        .from('watched_content')
+        .delete()
+        .eq('content_id', contentId)
+        .eq('user_id', currentUserId);
 
-    const { error } = await supabase
-      .from('watched_content')
-      .delete()
-      .eq('content_id', id)
-      .eq('user_id', user.id);
+      if (error) {
+        showError("Could not remove item. Please try again.");
+        return;
+      }
 
-    if (!error) {
-      removeCollectionItem(id);
-      setWatchedItems(prev => prev.filter(item => item.content_id !== id));
+      removeCollectionItem(currentUserId, contentId);
+      setWatchedItems((prev) => prev.filter((item) => item.content_id !== contentId));
 
       const currentWatchedIds = getCatalogState().watchedIds;
       setCatalogState({
-        watchedIds: currentWatchedIds.filter(wid => wid !== id)
+        watchedIds: currentWatchedIds.filter((wid) => wid !== contentId),
       });
+
+      showSuccess("Item removed from collection");
+    } catch {
+      showError("An unexpected error occurred while deleting.");
     }
-  }, []);
+  }, [currentUserId]);
 
   const stats = useMemo(() => ({
     total: watchedItems.length,
-    movies: watchedItems.filter(i => i.media_type === 'movie').length,
-    tv: watchedItems.filter(i => i.media_type === 'tv').length,
-    anime: watchedItems.filter(i => i.media_type === 'anime').length,
-    kdrama: watchedItems.filter(i => i.media_type === 'k-drama').length,
-    currentYear: watchedItems.filter(i => {
+    movies: watchedItems.filter((i) => i.media_type === 'movie').length,
+    tv: watchedItems.filter((i) => i.media_type === 'tv').length,
+    anime: watchedItems.filter((i) => i.media_type === 'anime').length,
+    kdrama: watchedItems.filter((i) => i.media_type === 'k-drama').length,
+    currentYear: watchedItems.filter((i) => {
       if (!i.release_date || i.release_date === "TBA") return false;
       return new Date(i.release_date).getFullYear() === currentYear;
     }).length,
   }), [watchedItems, currentYear]);
 
   const filteredItems = useMemo(() => {
-    return watchedItems.filter(item => {
+    return watchedItems.filter((item) => {
       const matchesSearch = (item.title || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       let matchesTab = false;
@@ -116,9 +130,6 @@ const Collection = () => {
     [filteredItems, visibleCount]
   );
 
-  // Reshapes raw watched_content rows into ContentCard's item shape once per
-  // data change, instead of building a brand-new object per card on every
-  // render (search typing, scroll toggles, tab clicks, etc.).
   const displayedCards = useMemo(
     () =>
       displayedItems.map((item) => ({
@@ -127,8 +138,8 @@ const Collection = () => {
           id: item.content_id,
           title: item.title,
           poster_path: item.poster_path,
-          release_date: item.release_date,
-          vote_average: item.vote_average,
+          release_date: item.release_date || '',
+          vote_average: item.vote_average || 0,
           media_type: item.media_type,
           genre_ids: [],
           overview: '',
@@ -245,7 +256,7 @@ const Collection = () => {
             {visibleCount < filteredItems.length && (
               <div className="mt-12 flex justify-center">
                 <button
-                  onClick={() => setVisibleCount(prev => prev + 12)}
+                  onClick={() => setVisibleCount((prev) => prev + 12)}
                   className="flex items-center gap-2 px-8 py-3.5 bg-white/[0.04] hover:bg-white/[0.08] rounded-2xl transition-all font-bold text-xs uppercase tracking-wider text-white border border-white/10"
                 >
                   <Plus size={16} />

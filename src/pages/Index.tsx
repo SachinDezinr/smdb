@@ -13,7 +13,7 @@ import { Search, Compass, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { getCatalogState, setCatalogState } from '@/lib/catalogStore';
-import { addCollectionItem, removeCollectionItem } from '@/lib/collectionStore';
+import { addCollectionItem, removeCollectionItem, CollectionItem } from '@/lib/collectionStore';
 
 const Index = () => {
   const navigate = useNavigate();
@@ -33,9 +33,6 @@ const Index = () => {
 
   const prevFilters = useRef({ category: activeCategory, region: activeRegion });
   const isInitialMount = useRef(true);
-  // Bumped every time category/region changes so a fetch started under the
-  // old filters can tell, when it resolves, that it's stale and drop itself
-  // instead of merging old-filter results into the currently displayed data.
   const requestGeneration = useRef(0);
 
   const currentYear = new Date().getFullYear();
@@ -46,22 +43,24 @@ const Index = () => {
     return Array.from({ length: count }, (_, i) => currentYear - i);
   }, [activeCategory, activeRegion, currentYear]);
 
-  // Watched IDs depend only on who is logged in, not on category/region/search,
-  // so this runs once on mount and again whenever auth state changes -
-  // not on every filter toggle like before.
+  // Watched IDs depend only on who is logged in
   useEffect(() => {
+    let isMounted = true;
+
     const fetchWatchedIds = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        setWatchedIds([]);
+        if (isMounted) setWatchedIds([]);
         return;
       }
-      const { data } = await supabase
+
+      const { data, error } = await supabase
         .from('watched_content')
         .select('content_id')
         .eq('user_id', user.id);
-      if (data) {
-        setWatchedIds(data.map((item) => item.content_id));
+
+      if (!error && data && isMounted) {
+        setWatchedIds(data.map((item) => Number(item.content_id)));
       }
     };
 
@@ -72,21 +71,19 @@ const Index = () => {
     });
 
     return () => {
+      isMounted = false;
       subscription.unsubscribe();
     };
   }, []);
 
-  // Mirror watchedIds into the persistent store whenever it actually changes.
   useEffect(() => {
     setCatalogState({ watchedIds });
   }, [watchedIds]);
 
-  // Mirror expandedYears into the persistent store whenever it changes.
   useEffect(() => {
     setCatalogState({ expandedYears });
   }, [expandedYears]);
 
-  // Mirror yearData/yearPages into the persistent store whenever they change.
   useEffect(() => {
     setCatalogState({ yearData, yearPages });
   }, [yearData, yearPages]);
@@ -133,7 +130,6 @@ const Index = () => {
     try {
       const results = await fetchContent(activeCategory, year, page, "", activeRegion);
 
-      // Filters changed while this request was in flight - discard it.
       if (generation !== requestGeneration.current) return;
 
       setYearData((prev) => {
@@ -162,10 +158,8 @@ const Index = () => {
     );
 
     if (isCurrentlyExpanded) {
-      // Closing via header click: highlight this year with no time limit
       setHighlightedYear(year);
     } else {
-      // Opening a year: remove previous closed highlight
       setHighlightedYear(null);
       if (!yearData[year]) {
         loadYearContent(year, 1);
@@ -175,8 +169,6 @@ const Index = () => {
 
   const handleCloseYear = useCallback((year: number) => {
     setExpandedYears((prev) => prev.filter((y) => y !== year));
-
-    // Highlight closed year with no time limit until another year is opened
     setHighlightedYear(year);
 
     setTimeout(() => {
@@ -194,9 +186,6 @@ const Index = () => {
     }, 50);
   }, []);
 
-  // Item ids whose toggle is currently talking to the server. A second tap on
-  // the same card while one is in flight is ignored - otherwise a quick
-  // double-tap could send the delete before the insert has finished.
   const togglesInFlight = useRef(new Set<number>());
 
   const toggleWatched = useCallback(async (item: ContentItem) => {
@@ -204,13 +193,9 @@ const Index = () => {
     togglesInFlight.current.add(item.id);
 
     try {
-      // getSession() reads the session already stored in the browser.
-      // getUser() makes a round trip to the auth server on every call, and it
-      // sat in front of every click. The database still checks who you are.
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user;
 
-      // SOFT GATE: If logged out, redirect to /login with soft-gate parameters
       if (!user) {
         const currentPath = location.pathname + location.search;
         const params = new URLSearchParams({
@@ -230,8 +215,6 @@ const Index = () => {
 
       const isCurrentlyWatched = watchedIds.includes(item.id);
 
-      // Update the card straight away instead of waiting for the server;
-      // it's rolled back below if the request fails.
       setWatchedIds((prev) =>
         isCurrentlyWatched ? prev.filter((id) => id !== item.id) : [...prev, item.id]
       );
@@ -245,10 +228,10 @@ const Index = () => {
             .eq('content_id', item.id);
 
           if (error) throw error;
-          removeCollectionItem(item.id);
+          removeCollectionItem(user.id, item.id);
           showSuccess("Removed from collection");
         } else {
-          const newItem = {
+          const newItem: CollectionItem = {
             user_id: user.id,
             content_id: item.id,
             title: item.title,
@@ -374,10 +357,8 @@ const Index = () => {
           )}
         </header>
 
-        {/* Hero Section */}
         {!isSearching && <TrendingHero />}
 
-        {/* Search Results or Year Accordions */}
         <div className="space-y-3">
           {isSearching ? (
             <CatalogSearchResults
