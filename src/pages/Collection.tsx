@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Navigation } from '@/components/layout/Navigation';
 import { ContentCard } from '@/components/content/ContentCard';
 import { supabase } from '@/lib/supabase';
-import { Search, Library, Trash2, Loader2, ChevronUp, Plus, Film, Tv, Sparkles, Heart, BarChart3, Calendar, CheckCircle2 } from 'lucide-react';
+import { Search, Library, Trash2, Loader2, ChevronUp, Plus, Film, Tv, Sparkles, Heart, BarChart3, Calendar, CheckCircle2, Cloud } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
@@ -150,10 +150,10 @@ const Collection = () => {
   );
 
   const statCards = [
-    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'text-red-400' },
+    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'text-purple-400' },
     { id: 'movie', label: 'Movies', value: stats.movies, icon: Film, color: 'text-primary' },
     { id: 'tv', label: 'Series', value: stats.tv, icon: Tv, color: 'text-blue-400' },
-    { id: 'anime', label: 'Anime', value: stats.anime, icon: Sparkles, color: 'text-purple-400' },
+    { id: 'anime', label: 'Anime', value: stats.anime, icon: Cloud, color: 'text-red-400' },
     { id: 'k-drama', label: 'A-Drama', value: stats.kdrama, icon: Heart, color: 'text-pink-400' },
     { id: currentYear.toString(), label: currentYear.toString(), value: stats.currentYear, icon: Calendar, color: 'text-emerald-400' },
   ];
