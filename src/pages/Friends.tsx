@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Navigation, notifyPendingRequestsChanged } from '@/components/layout/Navigation';
 import { supabase } from '@/lib/supabase';
-import { Search, UserPlus, UserMinus, Check, Users, Loader2, Clock, RefreshCw, BarChart3, Sparkles } from 'lucide-react';
+import { Search, UserPlus, UserMinus, Check, Users, Clock, RefreshCw, BarChart3, Sparkles } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCachedSocialCircle, setCachedSocialCircle } from '@/lib/pageDataStore';
@@ -11,59 +11,45 @@ import { getCachedSocialCircle, setCachedSocialCircle } from '@/lib/pageDataStor
 const Friends = () => {
   const navigate = useNavigate();
 
-  // Lazy initializers so getCachedSocialCircle() only runs once at mount
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [friends, setFriends] = useState<any[]>(() => getCachedSocialCircle()?.friends || []);
-  const [incomingRequests, setIncomingRequests] = useState<any[]>(() => getCachedSocialCircle()?.incomingRequests || []);
-  const [sentRequests, setSentRequests] = useState<any[]>(() => getCachedSocialCircle()?.sentRequests || []);
-  const [loading, setLoading] = useState(() => getCachedSocialCircle() === null);
+  
+  const initialCached = getCachedSocialCircle();
+  const [friends, setFriends] = useState<any[]>(() => initialCached?.friends || []);
+  const [incomingRequests, setIncomingRequests] = useState<any[]>(() => initialCached?.incomingRequests || []);
+  const [sentRequests, setSentRequests] = useState<any[]>(() => initialCached?.sentRequests || []);
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
-  const fetchData = useCallback(async (userId: string, isBackground = false) => {
-    if (isBackground) {
-      setRefreshing(true);
-    }
+  const fetchData = useCallback(async (userId: string, isSilent = true) => {
+    if (!isSilent) setRefreshing(true);
     try {
-      const { data: friendsData } = await supabase
-        .from('friends')
-        .select(`
-          id,
-          friend_id,
-          profiles!friends_friend_id_fkey (id, username)
-        `)
-        .eq('user_id', userId)
-        .eq('status', 'accepted');
-      
-      const newFriends = friendsData || [];
+      const [friendsRes, incomingRes, sentRes] = await Promise.all([
+        supabase
+          .from('friends')
+          .select(`id, friend_id, profiles!friends_friend_id_fkey (id, username)`)
+          .eq('user_id', userId)
+          .eq('status', 'accepted'),
+        supabase
+          .from('friends')
+          .select(`id, user_id, profiles!friends_user_id_fkey (id, username)`)
+          .eq('friend_id', userId)
+          .eq('status', 'pending'),
+        supabase
+          .from('friends')
+          .select(`id, friend_id, profiles!friends_friend_id_fkey (id, username)`)
+          .eq('user_id', userId)
+          .eq('status', 'pending')
+      ]);
+
+      const newFriends = friendsRes.data || [];
+      const newIncoming = incomingRes.data || [];
+      const newSent = sentRes.data || [];
+
       setFriends(newFriends);
-
-      const { data: incomingData } = await supabase
-        .from('friends')
-        .select(`
-          id,
-          user_id,
-          profiles!friends_user_id_fkey (id, username)
-        `)
-        .eq('friend_id', userId)
-        .eq('status', 'pending');
-      
-      const newIncoming = incomingData || [];
       setIncomingRequests(newIncoming);
-
-      const { data: sentData } = await supabase
-        .from('friends')
-        .select(`
-          id,
-          friend_id,
-          profiles!friends_friend_id_fkey (id, username)
-        `)
-        .eq('user_id', userId)
-        .eq('status', 'pending');
-      
-      const newSent = sentData || [];
       setSentRequests(newSent);
 
       setCachedSocialCircle(userId, {
@@ -72,7 +58,7 @@ const Friends = () => {
         sentRequests: newSent,
       });
     } catch (err) {
-      console.error("Error fetching social data:", err);
+      console.error("Error syncing social data in background:", err);
     } finally {
       setRefreshing(false);
       setLoading(false);
@@ -80,6 +66,8 @@ const Friends = () => {
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser();
 
@@ -87,12 +75,26 @@ const Friends = () => {
         navigate('/login');
         return;
       }
+      if (!isMounted) return;
 
       setCurrentUser(user);
-      const hasCached = getCachedSocialCircle(user.id) !== null;
-      await fetchData(user.id, hasCached);
+      const cached = getCachedSocialCircle(user.id);
+      if (cached) {
+        setFriends(cached.friends);
+        setIncomingRequests(cached.incomingRequests);
+        setSentRequests(cached.sentRequests);
+        setLoading(false);
+      }
+
+      // Always sync silently in background without showing full-page loader
+      await fetchData(user.id, true);
     };
+
     init();
+
+    return () => {
+      isMounted = false;
+    };
   }, [fetchData, navigate]);
 
   const handleSearch = async () => {
@@ -191,12 +193,6 @@ const Friends = () => {
     fetchData(currentUser.id, true);
   };
 
-  if (loading) return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <Loader2 className="animate-spin text-primary" size={48} />
-    </div>
-  );
-
   return (
     <div className="flex min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
       <Navigation />
@@ -215,7 +211,7 @@ const Friends = () => {
             </div>
             
             <button 
-              onClick={() => fetchData(currentUser.id)}
+              onClick={() => fetchData(currentUser.id, false)}
               disabled={refreshing}
               className="p-3 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl transition-all text-primary"
               title="Refresh lists"
@@ -241,7 +237,7 @@ const Friends = () => {
               disabled={searching}
               className="bg-primary text-black px-6 md:px-8 rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-primary/90 transition-all shadow-md shadow-primary/20 disabled:opacity-50"
             >
-              {searching ? <Loader2 className="animate-spin" size={16} /> : "Search"}
+              {searching ? "Searching..." : "Search"}
             </button>
           </div>
         </header>
@@ -281,7 +277,12 @@ const Friends = () => {
                 <Users size={18} className="text-primary" />
                 Your Friends ({friends.length})
               </h2>
-              {friends.length === 0 ? (
+              {loading && friends.length === 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 animate-pulse">
+                  <div className="h-16 bg-white/[0.03] rounded-2xl" />
+                  <div className="h-16 bg-white/[0.03] rounded-2xl" />
+                </div>
+              ) : friends.length === 0 ? (
                 <div className="text-center py-16 opacity-50 space-y-2">
                   <Users size={48} className="mx-auto mb-2 text-primary/40" />
                   <p className="text-sm font-semibold text-white">No friends added yet</p>

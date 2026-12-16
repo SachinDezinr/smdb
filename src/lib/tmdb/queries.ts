@@ -6,20 +6,18 @@ import { mapResults, interleave, uniqueById, sortYearContent } from './mappers';
 /* ------------------------------ shared helpers ------------------------------ */
 
 type Params = Record<string, string | number | boolean | undefined>;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RawList = { results?: any[] };
-/** ContentItem as declared in ./types doesn't list these fields, though mapResults fills them in at runtime. */
 export type RatedContentItem = ContentItem & { rating?: number; vote_count?: number };
 type Video = { site?: string; type?: string; official?: boolean; key?: string };
 
-const VIDEO_LANGS = 'en,hi,te,ta,kn,ml,pa,ko,ja,null';
+const VIDEO_LANGS = 'en,hi,te,ta,kn,ml,pa,ko,zh,th,ja,null';
 const INDIAN_LANGS = 'hi|te|ta|kn|ml';
 const INDIAN_LANGS_WITH_PA = `${INDIAN_LANGS}|pa`;
 const ANIME_KEYWORD = '210024';
+const ASIAN_DRAMA_LANGS = 'ko|zh|th';
 
 const todayISO = () => new Date().toISOString().split('T')[0];
 
-/** anime and k-drama are TV shows as far as TMDB is concerned */
 const kindOf = (type: MediaType): 'movie' | 'tv' => (type === 'movie' ? 'movie' : 'tv');
 const discoverPath = (type: MediaType) => `/discover/${kindOf(type)}`;
 
@@ -44,26 +42,24 @@ const isReleased = (item: ContentItem, today: string) =>
 const timeOf = (item: ContentItem) =>
   item.release_date && item.release_date !== 'TBA' ? new Date(item.release_date).getTime() : 0;
 
-/** One failing endpoint should not blank out the whole row/page. */
 const safe = (p: Promise<RawList>): Promise<RawList> => p.catch(() => ({ results: [] }));
 
-/** Applies the per-type language/keyword rules used by several fetchers. */
 function applyTypeFilters(params: Params, type: MediaType): Params {
   const out = { ...params };
   if (type === 'tv') {
-    out.without_original_language = 'ko|ja';
+    out.without_original_language = 'ko|zh|th|ja';
   } else if (type === 'anime') {
     delete out.without_original_language;
     out.with_keywords = ANIME_KEYWORD;
     out.with_original_language = 'ja';
   } else if (type === 'k-drama') {
     delete out.without_original_language;
-    out.with_original_language = 'ko';
+    out.with_original_language = ASIAN_DRAMA_LANGS;
+    out.without_genres = '16'; // strictly exclude animation for Asian dramas
   }
   return out;
 }
 
-/** "All regions" view: Hollywood + Indian industries side by side, interleaved. */
 async function fetchMixedDiscover(type: MediaType, params: Params): Promise<ContentItem[]> {
   const path = discoverPath(type);
   const [h, i] = await Promise.all([
@@ -81,9 +77,7 @@ const onlyTv = (items: ContentItem[], type: MediaType) =>
 export const fetchTrending = async (): Promise<ContentItem[]> => {
   const today = todayISO();
 
-  // `append_to_response` only works on detail endpoints, so it is dropped from
-  // list endpoints (it did nothing there except fragment cache keys).
-  const [globalMovies, indianMovies, globalTv, anime, kdrama] = await Promise.all([
+  const [globalMovies, indianMovies, globalTv, anime, asianDrama] = await Promise.all([
     safe(fetchFromProxy('/trending/movie/day')),
     safe(
       fetchFromProxy('/discover/movie', {
@@ -93,7 +87,7 @@ export const fetchTrending = async (): Promise<ContentItem[]> => {
         include_adult: false,
       })
     ),
-    safe(fetchFromProxy('/trending/tv/day', { without_original_language: 'ja|ko' })),
+    safe(fetchFromProxy('/trending/tv/day', { without_original_language: 'ja|ko|zh|th' })),
     safe(
       fetchFromProxy('/discover/tv', {
         with_keywords: ANIME_KEYWORD,
@@ -104,7 +98,8 @@ export const fetchTrending = async (): Promise<ContentItem[]> => {
     ),
     safe(
       fetchFromProxy('/discover/tv', {
-        with_original_language: 'ko',
+        with_original_language: ASIAN_DRAMA_LANGS,
+        without_genres: '16',
         sort_by: 'popularity.desc',
         include_adult: false,
       })
@@ -116,7 +111,7 @@ export const fetchTrending = async (): Promise<ContentItem[]> => {
     mapResults(indianMovies.results || [], 'movie'),
     mapResults(globalTv.results || [], 'tv').filter((i) => i.media_type === 'tv'),
     mapResults(anime.results || [], 'anime'),
-    mapResults(kdrama.results || [], 'k-drama')
+    mapResults(asianDrama.results || [], 'k-drama')
   ).filter((item) => isReleased(item, today));
 
   return uniqueById(combined).slice(0, 12);
@@ -124,7 +119,6 @@ export const fetchTrending = async (): Promise<ContentItem[]> => {
 
 /* ------------------------------ trailers ------------------------------ */
 
-/** Lower is better: official trailer, trailer, teaser/clip/featurette, anything on YouTube. */
 const videoRank = (v: Video) =>
   v.type === 'Trailer'
     ? v.official
@@ -157,7 +151,6 @@ export const fetchTrailers = async (
     const key = bestYouTubeKey(data.results || []);
     if (key) return embed(key);
 
-    // Some titles are filed under the other media type
     const altData = await fetchFromProxy(`/${alt}/${id}/videos`, {
       include_video_language: VIDEO_LANGS,
     }).catch(() => null);
@@ -189,7 +182,6 @@ async function searchContent(query: string, page: number, type: MediaType): Prom
       results = [
         ...results,
         ...(credits.cast || []),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ...(credits.crew || []).filter((c: any) => c.job === 'Director'),
       ];
     }
@@ -197,7 +189,6 @@ async function searchContent(query: string, page: number, type: MediaType): Prom
 
   const q = query.toLowerCase();
 
-  // Compute sort keys once instead of inside every comparison
   return uniqueById(mapResults(results, type))
     .map((item) => ({
       item,
@@ -213,11 +204,6 @@ async function searchContent(query: string, page: number, type: MediaType): Prom
     .map((x) => x.item);
 }
 
-/**
- * Two filters (inside the target year / from the start of the target year on),
- * each sorted by popularity and by earliest date. A separate "date range" variant
- * used to be sent too, but it matched the year filter exactly, so it is gone.
- */
 const FUTURE_YEAR_VARIANTS = (k: (typeof DATE_KEYS)['movie' | 'tv'], year: number): Params[] => [
   { [k.year]: year },
   { sort_by: k.asc, [k.year]: year },
@@ -245,7 +231,7 @@ export const fetchContent = async (
     baseParams[keys.year] = targetYear;
     baseParams[keys.lte] = today;
   }
-  if (type === 'tv') baseParams.without_original_language = 'ko|ja';
+  if (type === 'tv') baseParams.without_original_language = 'ko|zh|th|ja';
 
   let items: ContentItem[];
 
@@ -256,7 +242,6 @@ export const fetchContent = async (
     const params = applyTypeFilters({ ...baseParams, ...getRegionParams(region) }, type);
 
     if (isFutureYear) {
-      // Four distinct query shapes, run in parallel
       const responses = await Promise.all(
         FUTURE_YEAR_VARIANTS(keys, targetYear).map((v) => fetchFromProxy(path, { ...params, ...v }))
       );
@@ -273,9 +258,7 @@ export const fetchContent = async (
 
 export const fetchCredits = async (id: number, type: 'movie' | 'tv') => {
   const data = await fetchFromProxy(`/${type}/${id}/credits`);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const director = data.crew?.find((c: any) => c.job === 'Director')?.name;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cast = data.cast?.slice(0, 5).map((c: any) => c.name);
   return { director, cast };
 };
@@ -296,7 +279,7 @@ export const fetchUpcoming = async (
   };
 
   if (region === 'all' && (type === 'movie' || type === 'tv')) {
-    const withTv = type === 'tv' ? { ...baseParams, without_original_language: 'ko|ja' } : baseParams;
+    const withTv = type === 'tv' ? { ...baseParams, without_original_language: 'ko|zh|th|ja' } : baseParams;
     return onlyTv(uniqueById(await fetchMixedDiscover(type, withTv)), type);
   }
 
@@ -308,7 +291,6 @@ export const fetchUpcoming = async (
 /* ------------------------------ cache warming ------------------------------ */
 
 export const smartWarmCache = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const conn = (navigator as any).connection;
   if (conn && (conn.saveData || conn.effectiveType === '2g')) return;
   if (getActivityScore() < ACTIVITY_THRESHOLD) return;
@@ -334,11 +316,9 @@ const BEST_OF_REGION_LANG: Record<Exclude<BestOfRegion, 'all'>, string> = {
 
 const SPARSE_REGIONS = new Set<BestOfRegion>(['pollywood']);
 
-/** Vote-count floor for a year, before niche/regional/genre relaxation. */
 const baseMinVotes = (year: number, currentYear: number) =>
   year < 1980 ? 80 : year < 2000 ? 200 : year < 2020 ? 350 : year <= currentYear ? 150 : 0;
 
-/** Everything fetchBestOfYear derives before calling TMDB. No network, easy to unit test. */
 export function getBestOfYearConfig(
   year: number,
   category: BestOfCategory = 'all',
@@ -364,8 +344,6 @@ export function getBestOfYearConfig(
 
   const sortBy = isFuture ? 'popularity.desc' : 'vote_average.desc';
 
-  // Regions with little TMDB data (few titles, few votes). A vote floor + "highest rated"
-  // sort either hides most years or surfaces 10.0 ratings from a handful of votes.
   const sparse =
     SPARSE_REGIONS.has(region) && (category === 'movie' || category === 'tv' || category === 'all');
 
@@ -374,14 +352,12 @@ export function getBestOfYearConfig(
 
 type BestOfConfig = ReturnType<typeof getBestOfYearConfig>;
 
-/* ---- genre ids: TMDB uses different ids for movies and TV ---- */
-
 const MOVIE_TO_TV: Record<string, string> = {
-  '28': '10759', // Action          -> Action & Adventure
-  '12': '10759', // Adventure       -> Action & Adventure
-  '14': '10765', // Fantasy         -> Sci-Fi & Fantasy
-  '878': '10765', // Science Fiction -> Sci-Fi & Fantasy
-  '10752': '10768', // War          -> War & Politics
+  '28': '10759',
+  '12': '10759',
+  '14': '10765',
+  '878': '10765',
+  '10752': '10768',
 };
 const TV_TO_MOVIE: Record<string, string[]> = {
   '10759': ['28', '12'],
@@ -391,12 +367,6 @@ const TV_TO_MOVIE: Record<string, string[]> = {
 const MOVIE_ONLY = new Set(['27', '10749', '53', '36', '10402', '10770']);
 const TV_ONLY = new Set(['10762', '10763', '10764', '10766', '10767']);
 
-/**
- * Translates a genre id into the id space of `kind`.
- * Returns null when that kind has no equivalent (e.g. Horror on TV), so the
- * caller can skip the request instead of sending a filter that matches nothing.
- * Shared ids (Drama, Comedy, Animation, ...) pass through unchanged.
- */
 export function genreForKind(kind: 'movie' | 'tv', id: number | string): string | null {
   const g = String(id);
   if (kind === 'tv') {
@@ -404,18 +374,12 @@ export function genreForKind(kind: 'movie' | 'tv', id: number | string): string 
     return MOVIE_TO_TV[g] ?? g;
   }
   if (TV_ONLY.has(g)) return null;
-  return TV_TO_MOVIE[g]?.[0] ?? g; // first match: TMDB can't mix AND and OR in one filter
+  return TV_TO_MOVIE[g]?.[0] ?? g;
 }
 
-// Sparse regions have few votes per title, so rank with a weighted rating: a title with a
-// handful of votes is pulled toward the average of the year's candidates instead of
-// winning on one 10/10, but it still ranks (a flat vote floor would drop the whole year).
 const PRIOR_WEIGHT = 25;
 const pickByWeightedRating = (items: RatedContentItem[]): RatedContentItem | undefined => {
   if (!items.length) return undefined;
-  // The request is already sorted by vote count with a floor of 1 vote, so the first item is the
-  // most-voted title. If the mapped items carry no vote data, fall back to it instead of
-  // returning nothing (which would hide every year).
   const voted = items.filter((i) => (i.vote_count || 0) > 0);
   if (!voted.length) return items[0];
   const mean = voted.reduce((sum, i) => sum + (i.rating || 0), 0) / voted.length;
@@ -426,7 +390,6 @@ const pickByWeightedRating = (items: RatedContentItem[]): RatedContentItem | und
   return voted.reduce((best, i) => (score(i) > score(best) ? i : best));
 };
 
-/** Top discover result for one media kind. Returns null without a request if the genre doesn't exist for it. */
 async function fetchTopOne(
   kind: 'movie' | 'tv',
   year: number,
@@ -435,7 +398,6 @@ async function fetchTopOne(
   extra: Params = {},
   animation = false
 ): Promise<RatedContentItem | null> {
-  // Sparse regions: take the most-voted titles of the year and rank them ourselves
   const sparse = cfg.sparse && !cfg.isFuture;
 
   const params: Params = {
@@ -455,9 +417,6 @@ async function fetchTopOne(
   }
 
   if (!cfg.isFuture && cfg.minVotes > 0) {
-    // TV vote counts run lower than film, so the floor is halved
-    // Punjabi titles on TMDB rarely have more than a couple of votes, so a floor of 1
-    // only filters out completely unrated entries.
     params['vote_count.gte'] = sparse
       ? 1
       : kind === 'movie'
@@ -480,8 +439,6 @@ const byRating = (m: RatedContentItem, t: RatedContentItem) => (m.rating || 0) >
 const byVotes = (m: RatedContentItem, t: RatedContentItem) => (m.vote_count || 0) >= (t.vote_count || 0);
 const blendedScore = (i: RatedContentItem) => (i.rating || 0) * 1000 + Math.min(i.vote_count || 0, 5000);
 const byBlendedScore = (m: RatedContentItem, t: RatedContentItem) => blendedScore(m) >= blendedScore(t);
-
-/* ---- concurrency cap: the page asks for many years at once ---- */
 
 function createLimiter(max: number) {
   let active = 0;
@@ -519,7 +476,11 @@ async function loadBestOfYear(
   try {
     switch (category) {
       case 'kdrama':
-        return await fetchTopOne('tv', year, cfg, genreId, { ...cfg.regionParams, with_original_language: 'ko' });
+        return await fetchTopOne('tv', year, cfg, genreId, {
+          ...cfg.regionParams,
+          with_original_language: ASIAN_DRAMA_LANGS,
+          without_genres: '16',
+        });
 
       case 'anime': {
         const [m, t] = await Promise.all([
@@ -549,14 +510,6 @@ async function loadBestOfYear(
   }
 }
 
-/**
- * Best (highest rated, with a vote floor) movie or show for a year.
- * Future years sort by popularity instead. Supports movie, tv, kdrama, anime,
- * plus genre and region filters.
- *
- * Requests run through a small queue (4 at a time). Pass an AbortSignal to drop
- * queued work when the user changes filters; aborted calls resolve to null.
- */
 export const fetchBestOfYear = (
   year: number,
   category: BestOfCategory = 'all',

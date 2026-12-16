@@ -11,8 +11,6 @@ const ADULT_KEYWORDS = [
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Built once: a single case-insensitive pattern instead of lowercasing
-// strings and running 17 includes() calls for every item.
 const ADULT_PATTERN = new RegExp(ADULT_KEYWORDS.map(escapeRegExp).join('|'), 'i');
 
 const imageUrl = (size: string, path?: string | null) => (path ? `${TMDB_IMG}/${size}${path}` : '');
@@ -27,7 +25,16 @@ const matchesOrigin = (item: any, language: string, country: string): boolean =>
   item.original_language === language ||
   (Array.isArray(item.origin_country) && item.origin_country.includes(country));
 
-// Same rules as before, flattened, with each check evaluated only when needed.
+const isAsianDramaOrigin = (item: any): boolean => {
+  const lang = item.original_language;
+  const countries = Array.isArray(item.origin_country) ? item.origin_country : [];
+  const isDramaCountry = countries.some((c: string) => ['KR', 'CN', 'TW', 'HK', 'TH'].includes(c));
+  if (['ko', 'zh', 'th'].includes(lang) || isDramaCountry) return true;
+  // Live-action Japanese series
+  if ((lang === 'ja' || countries.includes('JP')) && !isAnimated(item)) return true;
+  return false;
+};
+
 const resolveMediaType = (item: any, defaultType: MediaType): MediaType => {
   if (defaultType === 'anime') return 'anime';
 
@@ -41,7 +48,7 @@ const resolveMediaType = (item: any, defaultType: MediaType): MediaType => {
   const isExplicitTv =
     item.media_type === 'tv' || !!item.first_air_date || (defaultType === 'tv' && !item.title);
 
-  if (isExplicitTv && matchesOrigin(item, 'ko', 'KR')) return 'k-drama';
+  if (isExplicitTv && isAsianDramaOrigin(item)) return 'k-drama';
   if (isJapanese) return 'anime';
   if (isExplicitTv) return 'tv';
 
@@ -56,14 +63,12 @@ export const mapResults = (results: any[], defaultType: MediaType): ContentItem[
   const mapped: ContentItem[] = [];
   if (!results) return mapped;
 
-  // One pass: filter and map together, no intermediate arrays
   for (const item of results) {
     if (item.adult) continue;
 
     const title = (item.title || item.name || '').trim();
     if (!title) continue;
 
-    // Cheap checks first, regex last
     const hasPoster = !!item.poster_path;
     const hasRating = typeof item.vote_average === 'number' && item.vote_average > 0;
     if (!hasPoster && !hasRating) continue;
@@ -127,7 +132,6 @@ const releaseTime = (date?: string): number => {
 };
 
 export const sortYearContent = (items: ContentItem[]) => {
-  // Score each item once, instead of parsing dates inside every comparison
   const keyed = items.map((item) => ({
     item,
     score: releaseTime(item.release_date) + (item.vote_average > 0 ? RATING_BONUS_MS : 0),
@@ -136,7 +140,6 @@ export const sortYearContent = (items: ContentItem[]) => {
 
   keyed.sort((a, b) => b.score - a.score || b.popularity - a.popularity);
 
-  // Write back so the input array is still sorted in place, as before
   for (let i = 0; i < keyed.length; i++) items[i] = keyed[i].item;
   return items;
 };

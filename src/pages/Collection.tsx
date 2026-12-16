@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Navigation } from '@/components/layout/Navigation';
 import { ContentCard } from '@/components/content/ContentCard';
 import { supabase } from '@/lib/supabase';
-import { Search, Library, Trash2, Loader2, ChevronUp, Plus, Film, Tv, Heart, BarChart3, Calendar, CheckCircle2, Cloud } from 'lucide-react';
+import { Search, Library, Trash2, ChevronUp, Plus, Film, Tv, Sparkles, Heart, BarChart3, Calendar, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
@@ -13,9 +13,21 @@ import { setCatalogState, getCatalogState } from '@/lib/catalogStore';
 import { showError, showSuccess } from '@/utils/toast';
 
 const Collection = () => {
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [watchedItems, setWatchedItems] = useState<CollectionItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
+    // Attempt fast session lookup without network delay
+    return null;
+  });
+
+  const [watchedItems, setWatchedItems] = useState<CollectionItem[]>(() => {
+    return getCachedCollection() || [];
+  });
+  
+  // If we already have items from cache, do NOT block with loading spinner
+  const [loading, setLoading] = useState<boolean>(() => {
+    const cached = getCachedCollection();
+    return !cached || cached.length === 0;
+  });
+
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(12);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -24,18 +36,22 @@ const Collection = () => {
 
   const currentYear = new Date().getFullYear();
 
-  const loadData = useCallback(async (userId: string, force = false) => {
+  const syncCollection = useCallback(async (userId: string, isInitial: boolean) => {
     const cached = getCachedCollection(userId);
-    if (cached && !force) {
+    if (cached && cached.length > 0) {
       setWatchedItems(cached);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
 
-    const items = await fetchUserCollection(force);
-    setWatchedItems(items);
-    setLoading(false);
+    // Always fetch fresh data silently in the background
+    try {
+      const freshItems = await fetchUserCollection(true);
+      setWatchedItems(freshItems);
+    } catch (err) {
+      console.warn('[Collection] Background sync error:', err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -50,7 +66,7 @@ const Collection = () => {
       if (!isMounted) return;
 
       setCurrentUserId(user.id);
-      await loadData(user.id, false);
+      await syncCollection(user.id, true);
     };
 
     init();
@@ -61,7 +77,7 @@ const Collection = () => {
       isMounted = false;
       window.removeEventListener('scroll', handleScroll);
     };
-  }, [loadData, navigate]);
+  }, [syncCollection, navigate]);
 
   const removeWatched = useCallback(async (contentId: number) => {
     if (!currentUserId) return;
@@ -150,10 +166,10 @@ const Collection = () => {
   );
 
   const statCards = [
-    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'text-purple-400' },
+    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'text-white' },
     { id: 'movie', label: 'Movies', value: stats.movies, icon: Film, color: 'text-primary' },
     { id: 'tv', label: 'Series', value: stats.tv, icon: Tv, color: 'text-blue-400' },
-    { id: 'anime', label: 'Anime', value: stats.anime, icon: Cloud, color: 'text-red-400' },
+    { id: 'anime', label: 'Anime', value: stats.anime, icon: Sparkles, color: 'text-purple-400' },
     { id: 'k-drama', label: 'A-Drama', value: stats.kdrama, icon: Heart, color: 'text-pink-400' },
     { id: currentYear.toString(), label: currentYear.toString(), value: stats.currentYear, icon: Calendar, color: 'text-emerald-400' },
   ];
@@ -223,8 +239,10 @@ const Collection = () => {
         </header>
 
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="animate-spin text-primary" size={48} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-[18px] md:gap-6 animate-pulse">
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="aspect-[2/3] bg-white/[0.04] rounded-2xl border border-white/5" />
+            ))}
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-32 text-center opacity-50 space-y-2">

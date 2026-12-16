@@ -1,19 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navigation } from '@/components/layout/Navigation';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Film, Star, TrendingUp, X, PlayCircle, Tv, Sparkles, Heart, Clock, Loader2, BarChart3, Award, Calendar, Cloud } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Film, Star, TrendingUp, X, PlayCircle, Tv, Sparkles, Heart, Clock, BarChart3, Award, Calendar } from 'lucide-react';
 import { getCachedStats, setCachedStats, StatsData } from '@/lib/pageDataStore';
-import { fetchUserCollection, CollectionItem } from '@/lib/collectionStore';
+import { fetchUserCollection, getCachedCollection, CollectionItem } from '@/lib/collectionStore';
 
 const Stats = () => {
-  const [stats, setStats] = useState<StatsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [showWrapped, setShowWrapped] = useState(false);
   const currentYear = new Date().getFullYear();
   const navigate = useNavigate();
 
@@ -95,6 +91,28 @@ const Stats = () => {
     };
   }, [currentYear]);
 
+  // Read immediately from cache or calculate from collection cache
+  const [stats, setStats] = useState<StatsData>(() => {
+    const cachedStats = getCachedStats();
+    if (cachedStats) return cachedStats;
+    const cachedColl = getCachedCollection();
+    if (cachedColl) {
+      return calculateStats(cachedColl);
+    }
+    return {
+      total: 0,
+      totalMovies: 0,
+      totalSeries: 0,
+      topCategory: 'None yet',
+      yearTotal: 0,
+      avgRating: '0.0',
+      counts: { movie: 0, tv: 0, anime: 0, kdrama: 0 },
+      yearCounts: { movie: 0, tv: 0, anime: 0, kdrama: 0 },
+    };
+  });
+
+  const [showWrapped, setShowWrapped] = useState(false);
+
   useEffect(() => {
     let isMounted = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -111,16 +129,15 @@ const Stats = () => {
       const cached = getCachedStats(user.id);
       if (cached) {
         setStats(cached);
-        setLoading(false);
       }
 
-      const collection = await fetchUserCollection(false);
+      // Sync fresh data silently in background without showing loader
+      const collection = await fetchUserCollection(true);
       if (!isMounted) return;
 
       const computedStats = calculateStats(collection);
       setStats(computedStats);
       setCachedStats(user.id, computedStats);
-      setLoading(false);
 
       // Realtime listener for user's watched items
       channel = supabase
@@ -136,9 +153,9 @@ const Stats = () => {
           async () => {
             const freshCollection = await fetchUserCollection(true);
             if (isMounted) {
-              const freshStats = calculateStats(freshCollection);
-              setStats(freshStats);
-              setCachedStats(user.id, freshStats);
+              const fresh = calculateStats(freshCollection);
+              setStats(fresh);
+              setCachedStats(user.id, fresh);
             }
           }
         )
@@ -154,14 +171,6 @@ const Stats = () => {
       }
     };
   }, [calculateStats, navigate]);
-
-  if (loading && !stats) {
-    return (
-      <div className="flex min-h-screen bg-background items-center justify-center">
-        <Loader2 className="animate-spin text-primary" size={48} />
-      </div>
-    );
-  }
 
   return (
     <div className="flex min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
@@ -200,7 +209,7 @@ const Stats = () => {
               Movies Watched
             </p>
             <p className="text-3xl font-bold tracking-tight text-white">
-              {stats?.totalMovies ?? 0}
+              {stats.totalMovies}
             </p>
             <p className="text-xs text-muted-foreground mt-1">Total feature films</p>
           </motion.div>
@@ -216,7 +225,7 @@ const Stats = () => {
               Series Watched
             </p>
             <p className="text-3xl font-bold tracking-tight text-white">
-              {stats?.totalSeries ?? 0}
+              {stats.totalSeries}
             </p>
             <p className="text-xs text-muted-foreground mt-1">Web series, anime & Asian dramas</p>
           </motion.div>
@@ -232,7 +241,7 @@ const Stats = () => {
               Top Category
             </p>
             <p className="text-2xl font-bold tracking-tight text-primary truncate">
-              {stats?.topCategory ?? 'None'}
+              {stats.topCategory}
             </p>
             <p className="text-xs text-muted-foreground mt-1">Most watched format</p>
           </motion.div>
@@ -248,7 +257,7 @@ const Stats = () => {
               Lifetime Total
             </p>
             <p className="text-3xl font-bold tracking-tight text-white">
-              {stats?.total ?? 0}
+              {stats.total}
             </p>
             <p className="text-xs text-muted-foreground mt-1">All titles in vault</p>
           </motion.div>
@@ -261,7 +270,7 @@ const Stats = () => {
               <p className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground mb-1">
                 Released in {currentYear}
               </p>
-              <p className="text-2xl font-bold text-white">{stats?.yearTotal ?? 0} titles</p>
+              <p className="text-2xl font-bold text-white">{stats.yearTotal} titles</p>
               <p className="text-xs text-muted-foreground mt-0.5">Watched from this calendar year</p>
             </div>
             <div className="p-3 bg-white/[0.04] rounded-xl text-primary">
@@ -276,7 +285,7 @@ const Stats = () => {
               </p>
               <div className="flex items-center gap-1.5">
                 <Star size={20} className="text-primary" fill="currentColor" />
-                <p className="text-2xl font-bold text-white">{stats?.avgRating ?? '0.0'}</p>
+                <p className="text-2xl font-bold text-white">{stats.avgRating}</p>
                 <span className="text-xs text-muted-foreground">/ 10</span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">Across rated content</p>
@@ -297,7 +306,7 @@ const Stats = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl text-center">
               <PlayCircle className="text-primary mx-auto mb-1.5" size={20} />
-              <p className="text-2xl font-bold text-white">{stats?.counts?.movie ?? 0}</p>
+              <p className="text-2xl font-bold text-white">{stats.counts?.movie ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                 Movies
               </p>
@@ -305,15 +314,15 @@ const Stats = () => {
 
             <div className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl text-center">
               <Tv className="text-blue-400 mx-auto mb-1.5" size={20} />
-              <p className="text-2xl font-bold text-white">{stats?.counts?.tv ?? 0}</p>
+              <p className="text-2xl font-bold text-white">{stats.counts?.tv ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                 Web Series
               </p>
             </div>
 
             <div className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl text-center">
-              <Cloud className="text-red-400 mx-auto mb-1.5" size={20} />
-              <p className="text-2xl font-bold text-white">{stats?.counts?.anime ?? 0}</p>
+              <Sparkles className="text-purple-400 mx-auto mb-1.5" size={20} />
+              <p className="text-2xl font-bold text-white">{stats.counts?.anime ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                 Anime
               </p>
@@ -321,7 +330,7 @@ const Stats = () => {
 
             <div className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl text-center">
               <Heart className="text-pink-400 mx-auto mb-1.5" size={20} />
-              <p className="text-2xl font-bold text-white">{stats?.counts?.kdrama ?? 0}</p>
+              <p className="text-2xl font-bold text-white">{stats.counts?.kdrama ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                 A-Drama
               </p>
@@ -361,7 +370,7 @@ const Stats = () => {
                     Titles Watched in {currentYear}
                   </p>
                   <p className="text-6xl font-bold text-white tracking-tight">
-                    {stats?.yearTotal || 0}
+                    {stats.yearTotal || 0}
                   </p>
                 </div>
 
@@ -369,22 +378,22 @@ const Stats = () => {
                 <div className="grid grid-cols-2 gap-3 w-full">
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <PlayCircle className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.movie || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats.yearCounts?.movie || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Movies</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <Tv className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.tv || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats.yearCounts?.tv || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Series</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
-                    <Cloud className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.anime || 0}</p>
+                    <Sparkles className="text-primary mb-1" size={16} />
+                    <p className="text-lg font-bold text-white">{stats.yearCounts?.anime || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Anime</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
                     <Heart className="text-primary mb-1" size={16} />
-                    <p className="text-lg font-bold text-white">{stats?.yearCounts?.kdrama || 0}</p>
+                    <p className="text-lg font-bold text-white">{stats.yearCounts?.kdrama || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">A-Drama</p>
                   </div>
                 </div>
