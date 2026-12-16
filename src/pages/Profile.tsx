@@ -18,73 +18,36 @@ import { DangerZoneSection } from '@/components/profile/DangerZoneSection';
 import { BadgeTiersModal } from '@/components/profile/BadgeTiersModal';
 
 const Profile = () => {
-  // Read the cache ONCE (not on every render)
-  const [cached] = useState(() => getCachedProfile());
-
-  const [user, setUser] = useState<any>(cached?.user ?? null);
-  const [username, setUsername] = useState<string>(cached?.username ?? '');
-  const [joinedDate, setJoinedDate] = useState<string>(cached?.joinedDate ?? '');
-  const [pendingCount, setPendingCount] = useState<number>(cached?.pendingCount ?? 0);
-  const [friendsCount, setFriendsCount] = useState<number>(cached?.friendsCount ?? 0);
-  const [watchedCount, setWatchedCount] = useState<number>(cached?.watchedCount ?? 0);
+  const cached = getCachedProfile();
+  const [user, setUser] = useState<any>(() => cached?.user || null);
+  const [username, setUsername] = useState<string>(() => cached?.username || '');
+  const [joinedDate, setJoinedDate] = useState<string>(() => cached?.joinedDate || '');
+  const [pendingCount, setPendingCount] = useState<number>(() => cached?.pendingCount || 0);
+  const [friendsCount, setFriendsCount] = useState<number>(() => cached?.friendsCount || 0);
+  const [watchedCount, setWatchedCount] = useState<number>(() => cached?.watchedCount || 0);
   const [showTiersModal, setShowTiersModal] = useState(false);
-  // Only true when we have REAL profile data (username etc.), never just a bare auth user
-  const [isReady, setIsReady] = useState<boolean>(!!(cached?.user && cached?.username));
   const navigate = useNavigate();
 
   useEffect(() => {
     let isMounted = true;
 
     const syncProfile = async () => {
-      // 1) Cheap local auth check (no network). Used ONLY for redirecting,
-      //    NOT for rendering: a bare auth user has no username yet, which
-      //    is what caused the "Anonymous" flash.
-      const { data: { session } } = await supabase.auth.getSession();
+      // Force fetch fresh profile data in background on every visit
+      const data = await fetchProfileData(true);
       if (!isMounted) return;
 
-      if (!session) {
-        navigate(`/login?return_to=${encodeURIComponent('/profile')}`, { replace: true });
-        return;
-      }
-
-      // 2) Silently refresh ONLY the watched count on every visit.
-      //    It's a tiny head-only count query (no rows transferred), so it's cheap.
-      //    The cached profile can be up to a TTL old, so this keeps the number current.
-      let watchedIsFresh = false;
-      const refreshWatchedCount = async () => {
-        const { count, error } = await supabase
-          .from('watched') // <-- change to your actual table name
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', session.user.id); // <-- change column if different
-        if (!isMounted || error || count === null) return;
-        watchedIsFresh = true;
-        setWatchedCount(count);
-      };
-      refreshWatchedCount();
-
-      // 3) Load the rest of the profile. NOT forced: profileStore should skip
-      //    the network if its cache is still fresh (TTL) and dedupe in-flight calls.
-      try {
-        const data = await fetchProfileData(false);
-        if (!isMounted) return;
-
-        if (data) {
-          setUser(data.user);
-          setUsername(data.username);
-          setJoinedDate(data.joinedDate);
-          setPendingCount(data.pendingCount);
-          setFriendsCount(data.friendsCount);
-          // Don't let a stale cached value overwrite the fresher count
-          if (!watchedIsFresh) setWatchedCount(data.watchedCount);
-        } else {
-          // Fetch returned nothing: fall back to the auth user so the page isn't stuck
-          setUser((prev: any) => prev ?? session.user);
+      if (data) {
+        setUser(data.user);
+        setUsername(data.username);
+        setJoinedDate(data.joinedDate);
+        setPendingCount(data.pendingCount);
+        setFriendsCount(data.friendsCount);
+        setWatchedCount(data.watchedCount);
+      } else {
+        const { data: authData } = await supabase.auth.getUser();
+        if (!authData?.user) {
+          navigate(`/login?return_to=${encodeURIComponent('/profile')}`);
         }
-      } catch (error) {
-        console.error('Profile refresh failed:', error);
-        setUser((prev: any) => prev ?? session.user);
-      } finally {
-        if (isMounted) setIsReady(true);
       }
     };
 
@@ -93,10 +56,7 @@ const Profile = () => {
     return () => {
       isMounted = false;
     };
-    // Run once per mount. `navigate` can change identity on route changes
-    // in some React Router setups, which would re-trigger this effect.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [navigate]);
 
   const handleLogout = async () => {
     if (user?.id) {
@@ -118,7 +78,7 @@ const Profile = () => {
     } catch (error) {
       console.error('Sign out failed:', error);
     } finally {
-      navigate('/login', { replace: true });
+      navigate('/login');
     }
   };
 
@@ -141,7 +101,7 @@ const Profile = () => {
           </p>
         </header>
 
-        {user && isReady ? (
+        {user ? (
           <>
             <ProfileHero
               user={user}
