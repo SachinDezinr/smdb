@@ -18,13 +18,15 @@ import { DangerZoneSection } from '@/components/profile/DangerZoneSection';
 import { BadgeTiersModal } from '@/components/profile/BadgeTiersModal';
 
 const Profile = () => {
-  const cached = getCachedProfile();
-  const [user, setUser] = useState<any>(() => cached?.user || null);
-  const [username, setUsername] = useState<string>(() => cached?.username || '');
-  const [joinedDate, setJoinedDate] = useState<string>(() => cached?.joinedDate || '');
-  const [pendingCount, setPendingCount] = useState<number>(() => cached?.pendingCount || 0);
-  const [friendsCount, setFriendsCount] = useState<number>(() => cached?.friendsCount || 0);
-  const [watchedCount, setWatchedCount] = useState<number>(() => cached?.watchedCount || 0);
+  // Read the cache ONCE (not on every render)
+  const [cached] = useState(() => getCachedProfile());
+
+  const [user, setUser] = useState<any>(cached?.user ?? null);
+  const [username, setUsername] = useState<string>(cached?.username ?? '');
+  const [joinedDate, setJoinedDate] = useState<string>(cached?.joinedDate ?? '');
+  const [pendingCount, setPendingCount] = useState<number>(cached?.pendingCount ?? 0);
+  const [friendsCount, setFriendsCount] = useState<number>(cached?.friendsCount ?? 0);
+  const [watchedCount, setWatchedCount] = useState<number>(cached?.watchedCount ?? 0);
   const [showTiersModal, setShowTiersModal] = useState(false);
   const navigate = useNavigate();
 
@@ -32,22 +34,33 @@ const Profile = () => {
     let isMounted = true;
 
     const syncProfile = async () => {
-      // Force fetch fresh profile data in background on every visit
-      const data = await fetchProfileData(true);
-      if (!isMounted) return;
+      // 1) No cache? Get the user from the LOCAL session (no network call)
+      //    so the page can render immediately instead of showing a skeleton.
+      if (!cached?.user) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!isMounted) return;
 
-      if (data) {
+        if (!session) {
+          navigate(`/login?return_to=${encodeURIComponent('/profile')}`, { replace: true });
+          return;
+        }
+        setUser(session.user);
+      }
+
+      // 2) Refresh in the background. NOT forced: profileStore should skip
+      //    the network if its cache is still fresh (TTL) and dedupe in-flight calls.
+      try {
+        const data = await fetchProfileData(false);
+        if (!isMounted || !data) return;
+
         setUser(data.user);
         setUsername(data.username);
         setJoinedDate(data.joinedDate);
         setPendingCount(data.pendingCount);
         setFriendsCount(data.friendsCount);
         setWatchedCount(data.watchedCount);
-      } else {
-        const { data: authData } = await supabase.auth.getUser();
-        if (!authData?.user) {
-          navigate(`/login?return_to=${encodeURIComponent('/profile')}`);
-        }
+      } catch (error) {
+        console.error('Profile refresh failed:', error);
       }
     };
 
@@ -56,7 +69,10 @@ const Profile = () => {
     return () => {
       isMounted = false;
     };
-  }, [navigate]);
+    // Run once per mount. `navigate` can change identity on route changes
+    // in some React Router setups, which would re-trigger this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLogout = async () => {
     if (user?.id) {
@@ -78,7 +94,7 @@ const Profile = () => {
     } catch (error) {
       console.error('Sign out failed:', error);
     } finally {
-      navigate('/login');
+      navigate('/login', { replace: true });
     }
   };
 
