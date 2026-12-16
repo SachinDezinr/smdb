@@ -5,7 +5,7 @@ import { Navigation } from '@/components/layout/Navigation';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Film, Star, TrendingUp, X, PlayCircle, Tv, Sparkles, Heart, Clock, BarChart3, Award, Calendar } from 'lucide-react';
+import { Film, Star, TrendingUp, X, PlayCircle, Tv, Sparkles, Heart, Clock, Cloud, BarChart3, Award, Calendar } from 'lucide-react';
 import { getCachedStats, setCachedStats, StatsData } from '@/lib/pageDataStore';
 import { fetchUserCollection, getCachedCollection, CollectionItem } from '@/lib/collectionStore';
 
@@ -321,7 +321,7 @@ const Stats = () => {
             </div>
 
             <div className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl text-center">
-              <Sparkles className="text-purple-400 mx-auto mb-1.5" size={20} />
+              <Cloud className="text-red-400 mx-auto mb-1.5" size={20} />
               <p className="text-2xl font-bold text-white">{stats.counts?.anime ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                 Anime
@@ -387,7 +387,7 @@ const Stats = () => {
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Series</p>
                   </div>
                   <div className="bg-white/[0.04] p-3 rounded-2xl border border-white/5 flex flex-col items-center">
-                    <Sparkles className="text-primary mb-1" size={16} />
+                    <Cloud className="text-primary mb-1" size={16} />
                     <p className="text-lg font-bold text-white">{stats.yearCounts?.anime || 0}</p>
                     <p className="text-[9px] text-white/50 uppercase font-bold tracking-wider">Anime</p>
                   </div>
