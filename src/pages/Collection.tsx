@@ -150,7 +150,7 @@ const Collection = () => {
   );
 
   const statCards = [
-    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'from-gray-200 to purple-400' },
+    { id: 'all', label: 'All', value: stats.total, icon: Library, color: 'text-purple-400' },
     { id: 'movie', label: 'Movies', value: stats.movies, icon: Film, color: 'text-primary' },
     { id: 'tv', label: 'Series', value: stats.tv, icon: Tv, color: 'text-blue-400' },
     { id: 'anime', label: 'Anime', value: stats.anime, icon: Cloud, color: 'text-red-400' },
