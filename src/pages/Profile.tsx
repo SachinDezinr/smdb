@@ -28,39 +28,63 @@ const Profile = () => {
   const [friendsCount, setFriendsCount] = useState<number>(cached?.friendsCount ?? 0);
   const [watchedCount, setWatchedCount] = useState<number>(cached?.watchedCount ?? 0);
   const [showTiersModal, setShowTiersModal] = useState(false);
+  // Only true when we have REAL profile data (username etc.), never just a bare auth user
+  const [isReady, setIsReady] = useState<boolean>(!!(cached?.user && cached?.username));
   const navigate = useNavigate();
 
   useEffect(() => {
     let isMounted = true;
 
     const syncProfile = async () => {
-      // 1) No cache? Get the user from the LOCAL session (no network call)
-      //    so the page can render immediately instead of showing a skeleton.
-      if (!cached?.user) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!isMounted) return;
+      // 1) Cheap local auth check (no network). Used ONLY for redirecting,
+      //    NOT for rendering: a bare auth user has no username yet, which
+      //    is what caused the "Anonymous" flash.
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!isMounted) return;
 
-        if (!session) {
-          navigate(`/login?return_to=${encodeURIComponent('/profile')}`, { replace: true });
-          return;
-        }
-        setUser(session.user);
+      if (!session) {
+        navigate(`/login?return_to=${encodeURIComponent('/profile')}`, { replace: true });
+        return;
       }
 
-      // 2) Refresh in the background. NOT forced: profileStore should skip
+      // 2) Silently refresh ONLY the watched count on every visit.
+      //    It's a tiny head-only count query (no rows transferred), so it's cheap.
+      //    The cached profile can be up to a TTL old, so this keeps the number current.
+      let watchedIsFresh = false;
+      const refreshWatchedCount = async () => {
+        const { count, error } = await supabase
+          .from('watched') // <-- change to your actual table name
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', session.user.id); // <-- change column if different
+        if (!isMounted || error || count === null) return;
+        watchedIsFresh = true;
+        setWatchedCount(count);
+      };
+      refreshWatchedCount();
+
+      // 3) Load the rest of the profile. NOT forced: profileStore should skip
       //    the network if its cache is still fresh (TTL) and dedupe in-flight calls.
       try {
         const data = await fetchProfileData(false);
-        if (!isMounted || !data) return;
+        if (!isMounted) return;
 
-        setUser(data.user);
-        setUsername(data.username);
-        setJoinedDate(data.joinedDate);
-        setPendingCount(data.pendingCount);
-        setFriendsCount(data.friendsCount);
-        setWatchedCount(data.watchedCount);
+        if (data) {
+          setUser(data.user);
+          setUsername(data.username);
+          setJoinedDate(data.joinedDate);
+          setPendingCount(data.pendingCount);
+          setFriendsCount(data.friendsCount);
+          // Don't let a stale cached value overwrite the fresher count
+          if (!watchedIsFresh) setWatchedCount(data.watchedCount);
+        } else {
+          // Fetch returned nothing: fall back to the auth user so the page isn't stuck
+          setUser((prev: any) => prev ?? session.user);
+        }
       } catch (error) {
         console.error('Profile refresh failed:', error);
+        setUser((prev: any) => prev ?? session.user);
+      } finally {
+        if (isMounted) setIsReady(true);
       }
     };
 
@@ -117,7 +141,7 @@ const Profile = () => {
           </p>
         </header>
 
-        {user ? (
+        {user && isReady ? (
           <>
             <ProfileHero
               user={user}
