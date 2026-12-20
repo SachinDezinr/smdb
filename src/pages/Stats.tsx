@@ -62,7 +62,7 @@ const Stats = () => {
 
     const categoryTallies: Record<string, number> = {
       'Movies': counts.movie,
-      'Web Series': counts.tv,
+      'Series': counts.tv,
       'Anime': counts.anime,
       'A-Drama': counts.kdrama,
     };
@@ -317,7 +317,7 @@ const Stats = () => {
               <Tv className="text-blue-400 mx-auto mb-1.5" size={20} />
               <p className="text-2xl font-bold text-white">{stats.counts?.tv ?? 0}</p>
               <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                Web Series
+                Series
               </p>
             </div>
 

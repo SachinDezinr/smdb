@@ -7,7 +7,7 @@ import { CheckCircle2, Users, BarChart3, Calendar, Sparkles, Film } from 'lucide
 
 const features = [
   { icon: Calendar, title: "Year-based Catalog", desc: "Explore content organized chronologically from 1950 to future releases." },
-  { icon: CheckCircle2, title: "Instant Watch Log", desc: "Track every movie, web series, anime, and drama with a single tap." },
+  { icon: CheckCircle2, title: "Instant Watch Log", desc: "Track every movie, series, anime, and drama with a single tap." },
   { icon: BarChart3, title: "Yearly Wrapped & Stats", desc: "Get rich visual summaries and analytics of your viewing habits." },
   { icon: Users, title: "Friend Comparison", desc: "Compare vaults with friends and calculate taste compatibility scores." },
 ];
