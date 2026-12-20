@@ -69,6 +69,7 @@ export const ProfileHero = ({
               </h2>
 
               <button
+                type="button"
                 onClick={onOpenBadgeModal}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase border ${badgeInfo.current.badgeStyle} shadow-sm flex-shrink-0 hover:scale-105 transition-transform cursor-pointer`}
                 title="Click to view all badge tiers"

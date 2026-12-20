@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { User, Edit3, Check, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +21,12 @@ export const PersonalInfoSection = ({
   const [username, setUsername] = useState(initialUsername);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setUsername(initialUsername);
+    }
+  }, [initialUsername, isEditing]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();

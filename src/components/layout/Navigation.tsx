@@ -123,8 +123,6 @@ const PILL_TRANSITION =
   "transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out";
 const COLOR = "transition-colors duration-200 ease-out";
 
-const scrollPositions: Record<string, number> = {};
-
 export const PENDING_REQUESTS_EVENT = "smdb:pending-requests-changed";
 
 export const notifyPendingRequestsChanged = (count?: number) => {
@@ -407,25 +405,14 @@ export const NavigationBar = () => {
         !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
       if (!plainClick) return;
 
-      e.preventDefault();
-
       if (path === pathname + search) {
+        e.preventDefault();
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-
-      scrollPositions[pathname] = window.scrollY;
-      navigate(path);
     },
-    [navigate, pathname, search]
+    [pathname, search]
   );
-
-  const previousPath = useRef(pathname);
-  useLayoutEffect(() => {
-    if (previousPath.current === pathname) return;
-    previousPath.current = pathname;
-    window.scrollTo(0, scrollPositions[pathname] ?? 0);
-  }, [pathname]);
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     const cachedAuth = getCachedAuthState();
@@ -433,7 +420,10 @@ export const NavigationBar = () => {
     return false;
   });
 
-  const [pendingCount, setPendingCount] = useState<number>(0);
+  const [pendingCount, setPendingCount] = useState<number>(() => {
+    const cached = getCachedProfile();
+    return cached?.pendingCount || 0;
+  });
 
   useEffect(() => {
     let isMounted = true;
