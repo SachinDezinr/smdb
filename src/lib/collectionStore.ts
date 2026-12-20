@@ -24,14 +24,24 @@ const collectionCacheByUser = new Map<string, UserCacheEntry>();
 const CACHE_TTL = 1000 * 60 * 5; // 5 minutes
 
 export const getCachedCollection = (userId?: string): CollectionItem[] | null => {
-  if (!userId) return null;
-  const entry = collectionCacheByUser.get(userId);
-  if (!entry) return null;
-  if (Date.now() - entry.timestamp >= CACHE_TTL) {
-    collectionCacheByUser.delete(userId);
-    return null;
+  if (userId) {
+    const entry = collectionCacheByUser.get(userId);
+    if (!entry) return null;
+    if (Date.now() - entry.timestamp >= CACHE_TTL) {
+      collectionCacheByUser.delete(userId);
+      return null;
+    }
+    return entry.items;
   }
-  return entry.items;
+
+  // Fallback to latest entry if userId not provided
+  if (collectionCacheByUser.size > 0) {
+    const latest = Array.from(collectionCacheByUser.values()).pop();
+    if (latest && Date.now() - latest.timestamp < CACHE_TTL) {
+      return latest.items;
+    }
+  }
+  return null;
 };
 
 export const setCachedCollection = (userId: string, items: CollectionItem[]) => {
@@ -51,8 +61,9 @@ export const clearCollectionCache = (userId?: string) => {
 };
 
 export const fetchUserCollection = async (force = false): Promise<CollectionItem[]> => {
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) {
     return [];
   }
 

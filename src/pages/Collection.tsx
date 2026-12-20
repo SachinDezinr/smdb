@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Navigation } from '@/components/layout/Navigation';
 import { ContentCard } from '@/components/content/ContentCard';
 import { supabase } from '@/lib/supabase';
-import { Search, Library, Trash2, ChevronUp, Plus, Film, Tv, Cloud, Heart, BarChart3, Calendar, CheckCircle2 } from 'lucide-react';
+import { Search, Library, Trash2, ChevronUp, Plus, Film, Tv, Cloud, Heart, BarChart3, Calendar, CheckCircle2, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
@@ -13,10 +13,7 @@ import { setCatalogState, getCatalogState } from '@/lib/catalogStore';
 import { showError, showSuccess } from '@/utils/toast';
 
 const Collection = () => {
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
-    // Attempt fast session lookup without network delay
-    return null;
-  });
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [watchedItems, setWatchedItems] = useState<CollectionItem[]>(() => {
     return getCachedCollection() || [];
@@ -36,7 +33,7 @@ const Collection = () => {
 
   const currentYear = new Date().getFullYear();
 
-  const syncCollection = useCallback(async (userId: string, isInitial: boolean) => {
+  const syncCollection = useCallback(async (userId: string) => {
     const cached = getCachedCollection(userId);
     if (cached && cached.length > 0) {
       setWatchedItems(cached);
@@ -58,15 +55,16 @@ const Collection = () => {
     let isMounted = true;
 
     const init = async () => {
-      const { data: { user }, error } = await supabase.auth.getUser();
-      if (error || !user) {
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
+      if (!user) {
         navigate('/login?return_to=/collection');
         return;
       }
       if (!isMounted) return;
 
       setCurrentUserId(user.id);
-      await syncCollection(user.id, true);
+      await syncCollection(user.id);
     };
 
     init();
@@ -122,8 +120,9 @@ const Collection = () => {
   }), [watchedItems, currentYear]);
 
   const filteredItems = useMemo(() => {
+    const trimmedQuery = searchQuery.trim().toLowerCase();
     return watchedItems.filter((item) => {
-      const matchesSearch = (item.title || '').toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = !trimmedQuery || (item.title || '').toLowerCase().includes(trimmedQuery);
 
       let matchesTab = false;
       if (activeTab === 'all') {
@@ -197,10 +196,19 @@ const Collection = () => {
                 <input
                   type="text"
                   placeholder="Search collection..."
-                  className="w-full bg-white/[0.04] border border-white/10 rounded-2xl py-3 pl-11 pr-4 text-sm text-white placeholder-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50 transition-all"
+                  className="w-full bg-white/[0.04] border border-white/10 rounded-2xl py-3 pl-11 pr-10 text-sm text-white placeholder-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50 transition-all"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
               <button 
                 onClick={() => navigate('/stats')}
@@ -248,7 +256,9 @@ const Collection = () => {
           <div className="flex flex-col items-center justify-center py-32 text-center opacity-50 space-y-2">
             <Library size={56} className="mb-2 text-primary/30" />
             <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">No Titles Found</h2>
-            <p className="text-muted-foreground text-xs">Try switching category tabs or logging more content.</p>
+            <p className="text-muted-foreground text-xs">
+              {searchQuery ? `No titles matching "${searchQuery}" in this tab.` : 'Try switching category tabs or logging more content.'}
+            </p>
           </div>
         ) : (
           <>

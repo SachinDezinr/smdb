@@ -41,10 +41,7 @@ export const TrendingHero = () => {
     load();
   }, []);
 
-  // Auto-advance every 8s. Re-arms whenever trending or currentIndex changes,
-  // so the timer always calls a fresh "paginate" instead of one stuck on the
-  // empty array from the first render, and it restarts the clock after any
-  // manual navigation (button, dot, or swipe).
+  // Auto-advance every 8s
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     if (trending.length === 0) return;
@@ -56,8 +53,7 @@ export const TrendingHero = () => {
     };
   }, [trending, currentIndex, paginate]);
 
-  // Season count lookup. Kept above the loading early-return below so hook
-  // order stays identical on every render.
+  // Season count lookup
   useEffect(() => {
     if (!current || !isSeries) {
       setCurrentSeasons(undefined);
@@ -79,13 +75,21 @@ export const TrendingHero = () => {
           setCurrentSeasons(count);
         }
       })
-      .catch(() => {
-        // Season count is decorative; ignore failures.
-      });
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
   }, [current?.id, current?.season_count, isSeries]);
+
+  // Close trailer modal on Escape key
+  useEffect(() => {
+    if (!trailerUrl) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTrailerUrl(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [trailerUrl]);
 
   const handleWatchTrailer = async (item: ContentItem) => {
     setLoadingTrailer(true);
@@ -109,7 +113,6 @@ export const TrendingHero = () => {
     return Math.abs(offset) * velocity;
   };
 
-  // Early return happens AFTER every hook above has run, on every render.
   if (loading || trending.length === 0) {
     return (
       <div className="w-full aspect-[16/8] md:aspect-[21/9] md:max-h-[360px] lg:aspect-[32/10] lg:max-h-none bg-neutral-900/60 animate-pulse rounded-2xl md:rounded-3xl border border-white/15 mb-5" />
@@ -276,6 +279,7 @@ export const TrendingHero = () => {
               <button
                 onClick={() => setTrailerUrl(null)}
                 className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors text-white z-10"
+                aria-label="Close trailer"
               >
                 <X size={20} />
               </button>

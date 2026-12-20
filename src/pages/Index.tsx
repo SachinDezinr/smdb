@@ -37,18 +37,26 @@ const Index = () => {
 
   const currentYear = new Date().getFullYear();
 
+  const handleCategoryChange = useCallback((cat: MediaType) => {
+    setActiveCategory(cat);
+    if (cat === 'anime' || cat === 'k-drama') {
+      setActiveRegion('all');
+    }
+  }, []);
+
   const years = useMemo(() => {
     const startYear = getStartYear(activeCategory, activeRegion);
     const count = Math.max(1, currentYear - startYear + 1);
     return Array.from({ length: count }, (_, i) => currentYear - i);
   }, [activeCategory, activeRegion, currentYear]);
 
-  // Watched IDs depend only on who is logged in
+  // Watched IDs depend only on who is logged in - resolve quickly via session
   useEffect(() => {
     let isMounted = true;
 
     const fetchWatchedIds = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
       if (!user) {
         if (isMounted) setWatchedIds([]);
         return;
@@ -351,7 +359,7 @@ const Index = () => {
             <CatalogFilters
               activeCategory={activeCategory}
               activeRegion={activeRegion}
-              onCategoryChange={setActiveCategory}
+              onCategoryChange={handleCategoryChange}
               onRegionChange={setActiveRegion}
             />
           )}

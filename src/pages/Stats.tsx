@@ -118,9 +118,10 @@ const Stats = () => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     const init = async () => {
-      const { data: { user }, error } = await supabase.auth.getUser();
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
 
-      if (error || !user) {
+      if (!user) {
         navigate('/login?return_to=/stats');
         return;
       }

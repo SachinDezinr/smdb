@@ -46,6 +46,13 @@ const Upcoming = () => {
   const nextYear = new Date().getFullYear() + 1;
   const requestGeneration = useRef(0);
 
+  const handleCategorySelect = (cat: MediaType) => {
+    setActiveCategory(cat);
+    if (cat === 'anime' || cat === 'k-drama') {
+      setActiveRegion('all');
+    }
+  };
+
   const load = useCallback(async (pageNum: number = 1) => {
     const generation = ++requestGeneration.current;
     if (pageNum === 1) setLoading(true);
@@ -177,7 +184,7 @@ const Upcoming = () => {
                   {CATEGORIES.map((cat) => (
                     <button
                       key={cat.value}
-                      onClick={() => { setActiveCategory(cat.value); }}
+                      onClick={() => handleCategorySelect(cat.value)}
                       className={cn(
                         "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all border",
                         activeCategory === cat.value 
@@ -234,7 +241,7 @@ const Upcoming = () => {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="bg-neutral-950 border-white/10 text-white">
                     {CATEGORIES.map((cat) => (
-                      <DropdownMenuItem key={cat.value} onClick={() => setActiveCategory(cat.value)} className="text-xs font-semibold py-2">
+                      <DropdownMenuItem key={cat.value} onClick={() => handleCategorySelect(cat.value)} className="text-xs font-semibold py-2">
                         {cat.label}
                       </DropdownMenuItem>
                     ))}
